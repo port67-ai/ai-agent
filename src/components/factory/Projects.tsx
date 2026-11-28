@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import type { Commission, CustomerAccount, Generation, RedLine } from "@/lib/factory/model";
+import { WorkspaceTabs } from "./WorkspaceTabs";
 import { CommissionEditor } from "./CommissionEditor";
 import { InspirationBaseline } from "./InspirationBaseline";
 import { Empty, Field } from "./shared";
@@ -87,21 +88,15 @@ export function Projects({ initialCustomer = "", initialProject = "" }: { initia
       {loading ? <p>Opening projects…</p> : customers.length === 0 ? (
         <Empty title="No customer account yet">Create a customer account first. Every project belongs to one.</Empty>
       ) : (
-        <div className="w-customers">
-          <aside>
+        <div className="w-full-editor">
+          <div className="w-selection-toolbar">
             <Field label="Customer account">
-              <select aria-label="Customer account" value={cid} onChange={(e) => void run(() => choose(e.target.value))}>
+              <select aria-label="Customer account" value={cid} disabled={busy} onChange={(e) => void run(() => choose(e.target.value))}>
                 {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </Field>
-            {list.length > 0 && (
-              <ul className="w-list" aria-label="Projects">
-                {list.map((c) => (
-                  <li key={c.id}><button type="button" className={detail?.commission.id === c.id ? "active" : ""} onClick={() => void open(c.id)}><strong>{c.name}</strong></button></li>
-                ))}
-              </ul>
-            )}
-            <form className="f-panel" onSubmit={async (e) => {
+            <Field label="Project"><select aria-label="Project" value={detail?.commission.id||""} disabled={busy||!list.length} onChange={e=>{if(e.target.value)void open(e.target.value);else setDetail(null)}}><option value="">{list.length?"Choose a project":"No projects yet"}</option>{list.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+            <form className="w-inline-create w-create-project" aria-label="New project" onSubmit={async (e) => {
               e.preventDefault();
               const form = e.currentTarget;
               const name = new FormData(form).get("name");
@@ -109,24 +104,20 @@ export function Projects({ initialCustomer = "", initialProject = "" }: { initia
               const ok = await run(async () => { created = (await api<{ commission: Commission }>(`commissions/${cid}`, { name })).commission; }, "Project created.");
               if (ok && created) { form.reset(); setList((l) => [...l, created!]); await open(created.id); }
             }}>
-              <h3>New project</h3>
               <Field label="Project name"><input name="name" required maxLength={120} placeholder="For example, Autumn campaign" /></Field>
-              <button className="f-button" disabled={busy}><Plus size={15} /> Create project</button>
+              <button className="f-button" disabled={busy}><Plus size={15} /> New project</button>
             </form>
-          </aside>
+          </div>
           <div>
             {detail ? (
               <>
-                <div className="w-tabs" role="tablist">
-                  <button type="button" role="tab" aria-selected={view === "inputs"} className={"f-button" + (view === "inputs" ? "" : " secondary")} onClick={() => setView("inputs")}>Inputs</button>
-                  <button type="button" role="tab" aria-selected={view === "baseline"} className={"f-button" + (view === "baseline" ? "" : " secondary")} onClick={() => setView("baseline")}>Inspiration baseline</button>
-                </div>
-                {view === "inputs"
-                  ? <CommissionEditor tabbed key={detail.commission.id} commission={detail.commission} redLines={detail.redLines} busy={busy} onSave={save} onGenerate={generate} />
-                  : <InspirationBaseline commission={detail.commission} redLines={detail.redLines} />}
+                <WorkspaceTabs label="Project views" active={view} onChange={id=>setView(id as "inputs"|"baseline")} disabled={busy} tabs={[
+                  {id:"inputs",label:"Inputs",content:<CommissionEditor tabbed key={detail.commission.id} commission={detail.commission} redLines={detail.redLines} busy={busy} onSave={save} onGenerate={generate}/>},
+                  {id:"baseline",label:"Inspiration baseline",content:<InspirationBaseline commission={detail.commission} redLines={detail.redLines}/>}
+                ]}/>
               </>
             ) : (
-              <Empty title={list.length ? "Open a project" : "No projects yet"}>{list.length ? "Choose a project on the left." : "Create the first project for this customer account on the left. A name is enough to start."}</Empty>
+              <Empty title={list.length ? "Open a project" : "No projects yet"}>{list.length ? "Choose a project above." : "Create the first project for this customer account above. A name is enough to start."}</Empty>
             )}
           </div>
         </div>
