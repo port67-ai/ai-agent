@@ -65,21 +65,10 @@ export function CustomerAccounts({ initialCustomer = "" }: { initialCustomer?: s
       {error && <div className="f-toast error w-error" role="alert">{error}</div>}
       {!error && notice && <div className="f-toast f-toast-ok w-error" role="status">{notice}</div>}
       {loading ? <p>Opening customer accounts…</p> : (
-        <div className="w-customers">
-          <aside>
-            {customers.length > 0 && (
-              <ul className="w-list" aria-label="Customer accounts">
-                {customers.map((c) => (
-                  <li key={c.id}>
-                    <button type="button" className={c.id === selected ? "active" : ""} onClick={() => { setSelected(c.id); setFound(undefined); setNotice(""); setError(""); }}>
-                      <strong>{c.name}</strong>
-                      <small>{c.website ? c.website.replace(/^https:\/\//, "").replace(/\/$/, "") : "No website yet"}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <form className="f-panel" onSubmit={async (e) => {
+        <div className="w-full-editor">
+          <div className="w-selection-toolbar">
+            <Field label="Customer account"><select aria-label="Customer account" value={selected} disabled={busy||!customers.length} onChange={e=>{setSelected(e.target.value);setFound(undefined);setNotice("");setError("")}}>{!customers.length&&<option value="">No customer accounts yet</option>}{customers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+            <form className="w-inline-create w-create-customer" aria-label="New customer account" onSubmit={async (e) => {
               e.preventDefault();
               const form = e.currentTarget;
               const d = new FormData(form);
@@ -91,12 +80,11 @@ export function CustomerAccounts({ initialCustomer = "" }: { initialCustomer?: s
                 form.reset();
               }, "Customer account created.");
             }}>
-              <h3>New customer account</h3>
               <Field label="Business name"><input name="name" required maxLength={120} /></Field>
               <Field label="Website (optional)"><input name="website" type="text" inputMode="url" placeholder="https://example.com" maxLength={2000} /></Field>
-              <button className="f-button" disabled={busy}><Plus size={15} /> Create account</button>
+              <button className="f-button" disabled={busy}><Plus size={15} /> New customer account</button>
             </form>
-          </aside>
+          </div>
           <div>
             {current ? (
               <>
@@ -117,7 +105,7 @@ export function CustomerAccounts({ initialCustomer = "" }: { initialCustomer?: s
               </CustomerEditor>
               </>
             ) : (
-              <Empty title="No customer account yet">Create the first one on the left. You need a business name; the website, social links, brand purpose and red lines can follow.</Empty>
+              <Empty title="No customer account yet">Create the first one using the controls above. You need a business name; the website, social links, brand purpose and red lines can follow.</Empty>
             )}
           </div>
         </div>

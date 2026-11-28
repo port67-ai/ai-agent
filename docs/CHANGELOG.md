@@ -923,3 +923,7 @@ FAC-VWS-001/002/004/012/026/028/029/030. PRD impact 1.53.0. Shorten sidebar labe
 
 ## CHG-0132 — Navigation regression assertions (28 November 2026)
 FAC-VWS-001/002. PRD impact: none; align existing sidebar assertions with CHG-0131 span wrappers and shorter Project assets label, retaining seven entries and access checks. Factory MVP run 46130562558 failed at customers UI assertion; security audit passed, later checks skipped. New CI pending; no deployment.
+
+
+## CHG-0133 — Full-width workspace and flat tabs (28 November 2026)
+FAC-VWS-001/002/004/012. PRD impact: 1.54.0. Customer and project dropdowns and inline creation share a top toolbar; remove editor side columns. Shared navigation tabs follow owner reference: flat labels, thin divider, orange active underline, hover/pressed/focus/disabled states and horizontal overflow on narrow widths. Project outer views share same tab component and keep mounted drafts. No API/data changes. CI and live visual acceptance pending. Branch feat/workspace-flat-tabs.
