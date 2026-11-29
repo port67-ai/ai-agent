@@ -3,7 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountLogin } from "../src/components/factory/AccountLogin";
 import { CustomerEditor } from "../src/components/factory/CustomerEditor";
-import Workspace, { Shell, isStaff } from "../src/components/factory/Workspace";
+import Workspace, { Shell, isStaff, isOwnerAdmin } from "../src/components/factory/Workspace";
 import type { CustomerAccount, Principal } from "../src/lib/factory/model";
 
 // Video workspace pages (CHG-0103, FAC-VWS-001 to 007): server renders of the shell and the customer account editor.
@@ -96,7 +96,7 @@ assert.match(html, /<button class="f-button"[^>]*>Add red line<\/button>/);
 // ---- Shell: three main entries plus the four Video steps sections, nothing from the old portal, admin group for admins only
 const producer: Principal = { subject: "p", workspaceId: "w", role: "operator", email: "producer@port67.ai" };
 const admin: Principal = { subject: "a", workspaceId: "w", role: "operator", admin: true, identity: "firebase", email: "owner@port67.ai" };
-const shell = (p: Principal) => renderToStaticMarkup(<Shell principal={p} tab="customers" setTab={() => {}} onSignOut={() => {}}><p>body</p></Shell>);
+const shell = (p: Principal, tab: "customers" | "agents" = "customers") => renderToStaticMarkup(<Shell principal={p} tab={tab} setTab={() => {}} onSignOut={() => {}}><p>body</p></Shell>);
 const asProducer = shell(producer);
 assert.deepEqual([...asProducer.matchAll(/<nav aria-label="Workspace navigation">(.*?)<\/nav>/g)][0][1].match(/<button/g)?.length, 7);
 for (const label of ["Overview", "Customer account", "Projects"]) assert.match(asProducer, new RegExp(`</svg><span>${label}</span></button>`), label);
@@ -106,7 +106,15 @@ for (const old of ["Research room", "Business brief", "Campaign direction", "Ide
 assert.match(asProducer, /class="active"[^>]*><svg[^>]*>.*?<\/svg><span>Customer account<\/span>/, "current page highlighted");
 assert.match(asProducer, /Producer<\/span>/);
 assert.doesNotMatch(asProducer, /Admin pages/, "producers do not see the admin group");
-assert.match(shell(admin), /Admin pages: AI agents, costs, team/);
+assert.match(shell(admin), /<span>AI Agents<\/span><\/button>/);
+assert.match(shell(admin), /Admin pages: costs, team/);
+assert.match(shell(admin, "agents"), /class="active" aria-current="page"[^>]*><svg[^>]*>.*?<\/svg><span>AI Agents<\/span>/);
+assert.doesNotMatch(asProducer, /AI Agents/);
+assert.doesNotMatch(shell({...admin, demo:true}), /AI Agents/);
+assert.doesNotMatch(shell({...admin, identity:undefined}), /AI Agents/);
+assert.equal(isOwnerAdmin(admin), true);
+assert.equal(isOwnerAdmin(producer), false);
+assert.equal(isOwnerAdmin({...admin, role:"customer"}), false);
 assert.match(shell(admin), /Admin<\/span>/);
 assert.match(asProducer, /<p>body<\/p>/);
 

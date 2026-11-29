@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Building2, FolderKanban, LayoutDashboard, LogOut, Menu, ShieldCheck, Clapperboard } from "lucide-react";
+import { Building2, FolderKanban, LayoutDashboard, LogOut, Menu, ShieldCheck, Clapperboard, Bot } from "lucide-react";
 import type { Principal } from "@/lib/factory/model";
 import { AccountLogin } from "./AccountLogin";
 import { CustomerAccounts } from "./CustomerAccounts";
@@ -10,10 +10,11 @@ import { VideoSteps, type VideoSection } from "./VideoSteps";
 import { WorkflowOverview, type WorkflowSelection } from "./WorkflowOverview";
 import { Field } from "./shared";
 import { api } from "./workspace-api";
+import AiAgents from "./AiAgents";
 
 // Video workspace shell (CHG-0103, FAC-VWS-001 and 002): producers and admins only, three sidebar entries, more added one at a time.
 // The previous portal tabs stay in the repository, parked and unreachable from here.
-type Tab = "overview" | "customers" | "projects" | "video-references" | "video-script" | "video-sheets" | "video-prompts";
+type Tab = "overview" | "customers" | "projects" | "video-references" | "video-script" | "video-sheets" | "video-prompts" | "agents";
 const NAV: { id: Tab; label: string; icon: typeof Building2 }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "customers", label: "Customer account", icon: Building2 },
@@ -37,10 +38,12 @@ export function Placeholder({ title, children }: { title: string; children: stri
 /** Who may use the workspace: producers and admins. Customers and the synthetic demo are turned away. */
 export const isStaff = (p: Principal | null): p is Principal => !!p && p.role === "operator" && !p.demo;
 
+export const isOwnerAdmin = (p: Principal) => isStaff(p) && !!p.admin && p.identity === "firebase";
+
 export function Shell({ principal, tab, setTab, onSignOut, children }: { principal: Principal; tab: Tab; setTab: (t: Tab) => void; onSignOut: () => void; children: React.ReactNode }) {
   const [mobile, setMobile] = useState(false);
-  const ownerAdmin = !!principal.admin && principal.identity === "firebase";
-  const label = NAV.find((n) => n.id === tab)?.label || (VIDEO_NAV.some((n) => n.id === tab) ? `Video steps / ${VIDEO_NAV.find((n) => n.id === tab)!.label}` : "");
+  const ownerAdmin = isOwnerAdmin(principal);
+  const label = tab === "agents" ? "AI Agents" : NAV.find((n) => n.id === tab)?.label || (VIDEO_NAV.some((n) => n.id === tab) ? `Video steps / ${VIDEO_NAV.find((n) => n.id === tab)!.label}` : "");
   return (
     <div className="f-shell">
       <aside className={"f-sidebar " + (mobile ? "open" : "")}>
@@ -59,7 +62,8 @@ export function Shell({ principal, tab, setTab, onSignOut, children }: { princip
           <>
             <div className="f-workspace-label">ADMIN</div>
             <nav aria-label="Admin">
-              <Link href="/portal" className="f-text-button"><ShieldCheck size={16} /> Admin pages: AI agents, costs, team</Link>
+              <button type="button" className={tab === "agents" ? "active" : ""} aria-current={tab === "agents" ? "page" : undefined} onClick={() => { setTab("agents"); setMobile(false); }}><Bot size={18} /><span>AI Agents</span></button>
+              <Link href="/portal" className="f-text-button"><ShieldCheck size={16} /> Admin pages: costs, team</Link>
             </nav>
           </>
         )}
@@ -145,6 +149,7 @@ export default function Workspace() {
     );
   return (
     <Shell principal={principal} tab={tab} setTab={setTab} onSignOut={() => void signOut()}>
+      {tab === "agents" && isOwnerAdmin(principal) && <div className="w-page"><header className="f-page-header"><h1>AI Agents</h1></header><AiAgents /></div>}
       {tab === "overview" && <WorkflowOverview selection={selection} onSelection={setSelection} onOpen={(tab)=>setTab(tab)} />}
       {tab === "customers" && <CustomerAccounts initialCustomer={selection.cid} />}
       {tab === "projects" && <Projects initialCustomer={selection.cid} initialProject={selection.pid} />}
