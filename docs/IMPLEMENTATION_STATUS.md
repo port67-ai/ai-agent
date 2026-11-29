@@ -491,3 +491,7 @@ FAC-VWS-001/002/004/012. PRD impact: 1.55.0. Remove shared tab descriptions/stat
 
 ## CHG-0135 — Experimental Artlist MCP authentication (29 November 2026)
 FAC-VWS-025/029/030 (integration groundwork only). PRD impact: none; existing generation and approval requirements remain unchanged. Owner-only CIMD/PKCE connection, encrypted tokens, callback confirmation and read-only MCP tool discovery. No paid calls, credit balance retrieval or generation adapter enabled. PR #97; initial Factory MVP run 46310738474 passed security audit, npm test, Firestore and lint, then failed TypeScript because the test fixture omitted NODE_ENV. Documentation run 46310738537 failed because this ledger and implementation status were not updated. Corrected fixture and documentation; replacement CI pending. Artlist live acceptance, refresh issuance and deployment remain unverified. Branch feat/artlist-generation-modules.
+
+
+## CHG-0136 — Restore owner AI Agents navigation (29 November 2026)
+FAC-VWS-001/002. PRD impact: none; restore direct owner-only access to existing AI Agents and Artlist connection panel in the video workspace, without changing generation or API permissions. Existing legacy link retained for costs and team. Owner Firebase admin guard shared between navigation and content; regression assertions cover active state and non-owner exclusion. CI and live deployment pending. Branch fix/admin-ai-agents-navigation.
