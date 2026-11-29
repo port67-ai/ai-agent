@@ -108,3 +108,7 @@ FAC-VWS-001/002/004/012/026/028/029/030. PRD impact 1.53.0. Shorten sidebar labe
 
 ## CHG-0133 — Full-width workspace and flat tabs (28 November 2026)
 FAC-VWS-001/002/004/012. PRD impact: 1.54.0. Customer and project dropdowns and inline creation share a top toolbar; remove editor side columns. Shared navigation tabs follow owner reference: flat labels, thin divider, orange active underline, hover/pressed/focus/disabled states and horizontal overflow on narrow widths. Project outer views share same tab component and keep mounted drafts. No API/data changes. CI and live visual acceptance pending. Branch feat/workspace-flat-tabs.
+
+
+## CHG-0134 — Compact tabs and action buttons (29 November 2026)
+FAC-VWS-001/002/004/012. PRD impact: 1.55.0. Remove shared tab descriptions/status counts, shorten customer and project labels, omit audience saved/selected suffixes while retaining age ranges and in-panel status; grey active background and orange underline, smaller labels. Standardise Factory action buttons to Reference Brief small dimensions (10px, 9px 12px padding, 10px gap); preserve orange primary/secondary semantics. Existing API and data unchanged. Regression assertions updated; CI and live visual acceptance pending. Branch feat/compact-workspace-controls.

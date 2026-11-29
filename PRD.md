@@ -1,7 +1,7 @@
 # PORT67 FACTORY — MASTER PRODUCT REQUIREMENTS DOCUMENT
 
 **Document ID:** P67-FAC-PRD
-**Version:** 1.54.0
+**Version:** 1.55.0
 **Date:** 12 November 2026
 **Status:** Owner-confirmed creative direction (CHG-0003); underlying architecture/baseline proposals and Synapse audit remain pending
 **Owner:** Port67.ai — Product & Architecture
@@ -1695,3 +1695,5 @@ CHG-0130 (FAC-VWS-025/029): expandable reference sheet generator, private produc
 CHG-0131 (FAC-VWS-001/002/004/012/026/028/029/030): compact wrapping sidebar, Project assets navigation label, accessible focused workspace tabs for customer, project and video tools, with project-wide assets/style separated from cohort-specific steps. Preserve mounted form drafts during tab changes and existing save/approval gates.
 
 CHG-0133 (FAC-VWS-001/002/004/012): full-width customer/project editors with selection and creation controls together above content; flat underlined tabs throughout workspace, responsive horizontal overflow and visible keyboard focus.
+
+CHG-0134 (FAC-VWS-001/002/004/012): compact label-only workspace tabs, shortened names, grey selected fill with orange underline, standard compact action buttons matching Reference Brief small buttons. Keep status in content panels, preserve accessible focus and existing workflows.
