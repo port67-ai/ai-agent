@@ -487,3 +487,7 @@ FAC-VWS-001/002/004/012. PRD impact: 1.54.0. Customer and project dropdowns and 
 
 ## CHG-0134 — Compact tabs and action buttons (29 November 2026)
 FAC-VWS-001/002/004/012. PRD impact: 1.55.0. Remove shared tab descriptions/status counts, shorten customer and project labels, omit audience saved/selected suffixes while retaining age ranges and in-panel status; grey active background and orange underline, smaller labels. Standardise Factory action buttons to Reference Brief small dimensions (10px, 9px 12px padding, 10px gap); preserve orange primary/secondary semantics. Existing API and data unchanged. Regression assertions updated; CI and live visual acceptance pending. Branch feat/compact-workspace-controls.
+
+
+## CHG-0135 — Experimental Artlist MCP authentication (29 November 2026)
+FAC-VWS-025/029/030 (integration groundwork only). PRD impact: none; existing generation and approval requirements remain unchanged. Owner-only CIMD/PKCE connection, encrypted tokens, callback confirmation and read-only MCP tool discovery. No paid calls, credit balance retrieval or generation adapter enabled. PR #97; initial Factory MVP run 46310738474 passed security audit, npm test, Firestore and lint, then failed TypeScript because the test fixture omitted NODE_ENV. Documentation run 46310738537 failed because this ledger and implementation status were not updated. Corrected fixture and documentation; replacement CI pending. Artlist live acceptance, refresh issuance and deployment remain unverified. Branch feat/artlist-generation-modules.
