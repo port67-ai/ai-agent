@@ -364,3 +364,7 @@ FAC-VWS-001/002/004/012. PRD impact: 1.54.0. Customer and project dropdowns and 
 
 ## CHG-0134 — Compact tabs and action buttons (29 November 2026)
 FAC-VWS-001/002/004/012. PRD impact: 1.55.0. Remove shared tab descriptions/status counts, shorten customer and project labels, omit audience saved/selected suffixes while retaining age ranges and in-panel status; grey active background and orange underline, smaller labels. Standardise Factory action buttons to Reference Brief small dimensions (10px, 9px 12px padding, 10px gap); preserve orange primary/secondary semantics. Existing API and data unchanged. Regression assertions updated; CI and live visual acceptance pending. Branch feat/compact-workspace-controls.
+
+
+## Artlist CIMD authentication — experimental, 29 November 2026
+Branch feat/artlist-generation-modules. Owner Firebase admin only. Requires ARTLIST_MCP_URL=https://mcp.artlist.io/mcp, existing stable PORT67_SESSION_SECRET (32+ characters), and PORT67_PUBLIC_ORIGIN set to the real public HTTPS app origin. Public /.well-known/artlist-client.json, /artlist/callback confirmation page, AI agents connection panel. Encrypted per-owner token records in factory-artlist; use persistent Firebase storage in production. Read-only MCP initialize/tools/list test; no balance call or paid generation yet. Disconnect removes local credentials, not upstream authorisation. Verify public metadata routing and callback with live Artlist before enabling generation. CIMD acceptance and refresh token issuance not yet tested. CI pending.
