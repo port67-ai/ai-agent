@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { artlistConfig, metadata, begin, seal, unseal, exchange, MCP_URL } from "../src/lib/factory/artlist-oauth";
 async function main(){
- const env={ARTLIST_MCP_URL:MCP_URL,PORT67_PUBLIC_ORIGIN:"https://example.com",PORT67_SESSION_SECRET:"x".repeat(48)};
+ const env: NodeJS.ProcessEnv={NODE_ENV:"test",ARTLIST_MCP_URL:MCP_URL,PORT67_PUBLIC_ORIGIN:"https://example.com",PORT67_SESSION_SECRET:"x".repeat(48)};
  const c=artlistConfig(env), m=metadata(c);
  assert.equal(m.client_id,"https://example.com/.well-known/artlist-client.json");
  assert.deepEqual(m.redirect_uris,["https://example.com/artlist/callback"]);
