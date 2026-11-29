@@ -147,7 +147,7 @@ export function ImageLibrary({ cid, commissionId, onChange, onError, written }: 
   };
   return <WorkspaceTabs label="Project asset tools" disabled={busy} tabs={[
     {id:"library",label:"Image library",description:"Upload and organise project assets",icon:<Images size={19}/>,content:<ImageLibraryView cid={cid} images={images} selectedId={selected} busy={busy} progress={progress} onSelect={setSelected} onFiles={f=>void upload(f)} onSave={(id,d)=>act({action:"update",id,...d})} onRemove={id=>void act({action:"remove",id})}/>},
-    {id:"generator",label:"Character and Reference Sheet Generator",description:"Create consistent visual reference boards",icon:<Sparkles size={19}/>,content:<ReferenceSheetGenerator embedded key={base} cid={cid} pid={commissionId} onSaved={i=>{apply([...images,i],i.id);setProgress("Reference sheet saved to Project Assets.")}}/>},
+    {id:"generator",label:"Reference sheet generator",description:"Create consistent visual reference boards",icon:<Sparkles size={19}/>,content:<ReferenceSheetGenerator embedded key={base} cid={cid} pid={commissionId} onSaved={i=>{apply([...images,i],i.id);setProgress("Reference sheet saved to Project Assets.")}}/>},
     ...(written!==undefined?[{id:"written",label:"Written sheets",description:"Character, location and prop descriptions",icon:<FileText size={19}/>,content:written}]:[])
   ]}/>;
 }

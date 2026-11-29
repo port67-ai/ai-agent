@@ -88,8 +88,8 @@ assert.match(html, /<input type="checkbox" disabled=""\/> Use Gen Y for directio
 assert.doesNotMatch(ed(empty, false), /Generate .* from AI|Generate all age groups/);
 const aud: Commission = { ...full, audience: { gen_y: { answers: { who: "Buyers: homeowners" }, savedAt: "t", savedBy: "p" }, gen_alpha: { answers: { who: "Parents buy" }, savedAt: "t", savedBy: "p", ai: true } }, directionGenerations: ["gen_y"] };
 const withAud = ed(aud);
-assert.match(withAud, /Gen Y <span class="f-small">30–45<\/span> \(selected\)/);
-assert.match(withAud, /Gen Alpha <span class="f-small">2–13<\/span> \(saved\)/);
+assert.match(withAud, /Gen Y <span class="f-small">30–45<\/span>/);
+assert.match(withAud, /Gen Alpha <span class="f-small">2–13<\/span>/);
 assert.match(withAud, /Selected for direction: Gen Y\./);
 assert.match(withAud, /Buyers: homeowners<\/textarea>/, "the active group shows its saved answers");
 assert.match(withAud, /<input type="checkbox" checked=""\/> Use Gen Y for direction/);

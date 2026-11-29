@@ -52,7 +52,7 @@ export function AudienceBlock({ commission, busy, onSave, onGenerate }: {
         {GENERATIONS.map((x) => (
           <button key={x.key} type="button" role="tab" aria-selected={active === x.key} className={"f-button small" + (active === x.key ? "" : " secondary")} onClick={() => setActive(x.key)}>
             {x.label} <span className="f-small">{x.range}</span>
-            {selected.includes(x.key) ? " (selected)" : saved[x.key] ? " (saved)" : drafts[x.key] ? " (draft)" : ""}
+
           </button>
         ))}
       </div>

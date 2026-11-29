@@ -193,8 +193,8 @@ export function CustomerEditor(props: EditorProps) {
   if(props.tabbed)return <WorkspaceTabs label="Customer account sections" disabled={props.busy} tabs={[
     {id:"business",label:"Business",content:<Details customer={customer} busy={props.busy} onSave={props.onSave}/>},
     {id:"social",label:"Social links",description:set+" saved",content:<section className="f-panel"><h3>Social links</h3><Socials key={customer.id+customer.updatedAt} customer={customer} busy={props.busy} found={props.found} onSave={props.onSave} onFind={props.onFind}/></section>},
-    {id:"brand",label:"Brand purpose & reputation",content:<section className="f-panel"><h3>Brand purpose and reputation</h3><BrandText key={customer.id+(customer.purposeText||"").length+(customer.knownFor||"").length} customer={customer} busy={props.busy} onSave={props.onSave} onUpload={props.onUpload}/></section>},
-    {id:"red",label:"Client red lines",description:customer.redLines.length+" recorded",content:<section className="f-panel"><h3>Client red lines</h3><RedLines customer={customer} busy={props.busy} onSave={props.onSave}/></section>},
+    {id:"brand",label:"Brand purpose",content:<section className="f-panel"><h3>Brand purpose and reputation</h3><BrandText key={customer.id+(customer.purposeText||"").length+(customer.knownFor||"").length} customer={customer} busy={props.busy} onSave={props.onSave} onUpload={props.onUpload}/></section>},
+    {id:"red",label:"Red lines",description:customer.redLines.length+" recorded",content:<section className="f-panel"><h3>Client red lines</h3><RedLines customer={customer} busy={props.busy} onSave={props.onSave}/></section>},
     {id:"intel",label:"Brand intelligence",content:props.children},
     {id:"history",label:"History",content:<section className="f-panel"><h3>History ({customer.audit.length})</h3><ul className="f-history">{[...customer.audit].reverse().slice(0,30).map(a=><li key={a.id}><span className="f-small">{stamp(a.at)}</span> {AUDIT_LABEL[a.action]||a.action}{a.detail?`: ${a.detail}`:""} <span className="f-small">by {a.actor}</span></li>)}</ul></section>}
   ]}/>;
