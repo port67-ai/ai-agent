@@ -87,6 +87,7 @@ import { handleCustomers, isCustomerRoute, isCustomerUpload } from "./customers-
 import { handleCommissions, isCommissionRoute } from "./commissions-api";
 import { handleBrandIntel, isBrandIntelRoute } from "./brand-intel-api";
 import { handleAgentSettings, isAgentSettingsRoute } from "./agent-settings-api";
+import { handleArtlist } from "./artlist-api";
 import { handleWorkflowOverview } from "./workflow-overview-api";
 import { handleVideo, isVideoRoute } from "./video-steps-api";
 import { handleVideoImages, isVideoImageRoute, isVideoImageUpload } from "./video-images-api";
@@ -658,6 +659,7 @@ export async function handleFactory(
     if (isCommissionRoute(path)) return await handleCommissions(request, path, a, data);
     if (isBrandIntelRoute(path)) return await handleBrandIntel(request, path, a, data);
     if (isAgentSettingsRoute(path)) return await handleAgentSettings(request, path, a, data);
+    if (route === "artlist") return await handleArtlist(request, a, data, repository);
     if (path[0] === "workflow-overview") return await handleWorkflowOverview(request, path, a, data);
     if (isVideoRoute(path)) return await handleVideo(request, path, a, data);
     if (isVideoImageRoute(path)) return await handleVideoImages(request, path, a, data);
