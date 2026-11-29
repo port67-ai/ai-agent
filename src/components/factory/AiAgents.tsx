@@ -5,6 +5,7 @@ import type { agentsOverview } from "@/lib/factory/ai-agents";
 import type { AiRoute } from "@/lib/factory/model";
 import type { Pricing } from "@/lib/factory/costs";
 import SystemMap from "./SystemMap";
+import ArtlistConnection from "./ArtlistConnection";
 import RunTracker from "./RunTracker";
 import type { Project } from "@/lib/factory/model";
 import { focusMarks, projectLines } from "@/lib/factory/focus-map";
@@ -199,6 +200,7 @@ export default function AiAgents() {
   const unset = data.agents.filter((a) => a.kind === "ai" && !a.model).length;
   return (
     <>
+      <ArtlistConnection />
       <section className="f-panel">
         <div className="f-section-heading">
           <div>
