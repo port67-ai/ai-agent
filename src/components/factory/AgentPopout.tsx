@@ -86,7 +86,7 @@ export function AgentPopout({ slot }: { slot: AgentSlot }) {
       {open && !s && !error && <p className="f-small">Loading…</p>}
       {error && <div className="f-toast error" role="alert">{error}</div>}
       {note && <div className="f-callout" role="status">{note}</div>}
-      {s && (
+      {open && s && (
         <AgentPanel key={s.prompt.version + (s.prompt.isDefault ? "d" : "e") + ("provider" in s.route ? s.route.model : "")} s={s} busy={busy}
           onRoute={(provider, model) => void run({ action: "route", provider, model }, "Model saved. It applies to every project.")}
           onPrompt={(body) => void run({ action: "prompt", body }, "Prompt saved as a new version. It applies to every project.")}
