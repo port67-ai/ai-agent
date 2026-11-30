@@ -80,3 +80,14 @@ export function dropUnknownMentions(text: string, names: string[]): string {
   const ok = new Set(names.map((n) => n.toLowerCase()));
   return text.replace(/(^|[\s(,;:"'])@([A-Za-z0-9_-]{1,40})/g, (m, pre: string, n: string) => (ok.has(n.toLowerCase()) ? m : `${pre}${n}`));
 }
+
+/** Match explicit @asset identifiers or full known titles, longest first. Unknown tags stay visible. */
+export function matchBeatAssets(text:string,images:Pick<VideoImage,"id"|"name"|"title">[]) {
+ const aliases=images.flatMap(i=>[i.name,i.title||i.name].map(name=>({id:i.id,name}))).sort((a,b)=>b.name.length-a.name.length);
+ const ids:string[]=[],unmatched:string[]=[];
+ for(const m of text.matchAll(/(^|[\s(,;:"'])@(?=([A-Za-z0-9_-][^\n]*))/g)){
+  const tail=m[2];const match=aliases.find(a=>tail.toLowerCase().startsWith(a.name.toLowerCase())&&!/[A-Za-z0-9_-]/.test(tail[a.name.length]||""));
+  if(match){if(!ids.includes(match.id))ids.push(match.id);}else{const name=tail.match(/^[A-Za-z0-9_-]+(?: [A-Z][A-Za-z0-9_-]+)*/)?.[0]||tail.split(" ")[0];if(!unmatched.includes(name))unmatched.push(name);}
+ }
+ return {ids,unmatched};
+}

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { BRAND_CONTINUITY_RULES, VIDEO_SKILLS } from "../src/lib/factory/video-prompt-skills";
+import { matchBeatAssets } from "../src/lib/factory/video-images";
 import { clipRanges, clipHeader, parseClips } from "../src/lib/factory/video-segments";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -242,7 +244,7 @@ async function main() {
   assert.equal((await pipe("technical", "pipeline-accept", { revision: pipeline.technical.revision, text: pipeline.technical.text, videoTarget: "magi-3" })).status, 400);
   override = { text: "Concise timed shots. Audio: natural sound." };
   pipeline = (await (await pipe("technical", "pipeline-generate", { videoTarget: "magi-3" })).json()).plan.pipeline;
-  assert.equal(pipeline.technical.skillVersion, "magi-2-lite-compat-v1");
+  assert.equal(pipeline.technical.skillVersion, "magi-2-lite-compat-v2-brand");
   pipeline = (await (await pipe("info", "pipeline-accept", { revision: pipeline.info.revision, text: info + "\nEdited" })).json()).plan.pipeline;
   assert.equal(pipeline.beats, undefined); assert.equal(pipeline.technical, undefined);
   // Segmented generation preserves independent clip outputs and rejects invalid selections.
@@ -283,3 +285,18 @@ for(const duration of [15,20,25,30]) {
   assert.throws(()=>parseClips(output.replace("[0-5s]","[0-4s]"),duration),/Invalid segment timing/);
 }
 assert.throws(()=>clipRanges(17),/divisible by five/);
+
+// Match multiple references on one line, full titles and case-insensitive identifiers.
+const referenceFixtures=[{id:"a",name:"Fragrance",title:"Fragrance"},{id:"b",name:"raw-travertine-plinth",title:"Raw Travertine Plinth"},{id:"c",name:"Maya",title:"Maya"}];
+assert.deepEqual(matchBeatAssets("Use @Fragrance, @Raw Travertine Plinth and @maya.",referenceFixtures),{ids:["a","b","c"],unmatched:[]});
+assert.deepEqual(matchBeatAssets("Use @Raw Travertine Plinth and @Fragrance.",[referenceFixtures[0]]),{ids:["a"],unmatched:["Raw Travertine Plinth"]});
+assert.deepEqual(matchBeatAssets("@Maya and @maya, not @Maya2.",referenceFixtures),{ids:["c"],unmatched:["Maya2"]});
+
+// Branding is grounded exclusively in approved visual branding sheets.
+assert.match(BRAND_CONTINUITY_RULES,/sole visual authority for branding/);
+assert.match(BRAND_CONTINUITY_RULES,/Do not infer branding from company names/);
+assert.match(BRAND_CONTINUITY_RULES,/do not generate substitute branding/);
+assert.match(BRAND_CONTINUITY_RULES,/compositing the original artwork/);
+assert.match(VIDEO_SKILLS["seedance-2.5"].instructions,/preserve approved static shots/);
+assert.match(VIDEO_SKILLS["magi-3"].instructions,/evidenced in the approved branding sheets/);
+assert.doesNotMatch(VIDEO_SKILLS["magi-3"].instructions,/No text, no subtitles, no logos/);
