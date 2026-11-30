@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { clipRanges, clipHeader, parseClips } from "../src/lib/factory/video-segments";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -249,3 +250,14 @@ async function main() {
   console.log("video-steps: all assertions passed");
 }
 main().catch((e) => { console.error(e); process.exit(1); });
+
+// Five-second segmentation: exact timings and required continuity fields.
+for(const duration of [15,20,25,30]) {
+  const ranges=clipRanges(duration);
+  assert.equal(ranges.length,duration/5);
+  const output=ranges.map(r=>clipHeader(r)+"\nOPENING: match previous frame\nCLOSING: hold composition\nTRANSITION: match cut\nCamera and dialogue").join("\n\n");
+  assert.equal(parseClips(output,duration).at(-1)?.end,duration);
+  assert.throws(()=>parseClips(output.replace("TRANSITION: match cut",""),duration),/requires TRANSITION/);
+  assert.throws(()=>parseClips(output.replace("[0-5s]","[0-4s]"),duration),/Invalid segment timing/);
+}
+assert.throws(()=>clipRanges(17),/divisible by five/);
