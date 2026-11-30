@@ -135,11 +135,11 @@ export async function reconcileApiCall(repo: Repository,id: string,input:{actual
   return repo.mutate(namespace,db=>{ const row=(db as Ledger).apiCalls?.find(r=>r.id===id); if(!row) throw new Error('API call not found'); if(row.reconciliation) throw new Error('API call already reconciled'); row.reconciliation={actualMicroUsd:input.actualMicroUsd,reference:input.reference,actor:input.actor,at:new Date().toISOString()}; });
 }
 export type CostSummary={callCount:number;unknownCount:number;estimatedCount:number;reconciledCount:number;estimatedMicroUsd:number;actualMicroUsd:number};
-export type CostFilters={accountId?:string;projectId?:string;provider?:string;model?:string;offset?:number;limit?:number};
+export type CostFilters={accountId?:string;projectId?:string;provider?:string;model?:string;agent?:string;stage?:string;from?:string;to?:string;offset?:number;limit?:number};
 function summarize(rows:ApiCall[]):CostSummary { return rows.reduce((s,r)=>{s.callCount++; if(r.reconciliation){s.reconciledCount++;s.actualMicroUsd+=r.reconciliation.actualMicroUsd;} else if(r.estimatedMicroUsd!==undefined){s.estimatedCount++;s.estimatedMicroUsd+=r.estimatedMicroUsd;}else s.unknownCount++;return s;},{callCount:0,unknownCount:0,estimatedCount:0,reconciledCount:0,estimatedMicroUsd:0,actualMicroUsd:0}); }
 export async function adminCostReport(repo: Repository,filters:CostFilters={}) {
   const all=await exportApiCalls(repo);
-  const rows=all.filter(r=>(['accountId','projectId','provider','model'] as const).every(k=>!filters[k]||r[k]===filters[k])).map(r=>r.status==='reserved'?{...r,status:'unknown' as const}:r).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const rows=all.filter(r=>(['accountId','projectId','provider','model'] as const).every(k=>!filters[k]||r[k]===filters[k]) && (!filters.agent||(r.agent||r.stage)===filters.agent) && (!filters.stage||r.stage===filters.stage) && (!filters.from||r.createdAt.slice(0,10)>=filters.from) && (!filters.to||r.createdAt.slice(0,10)<=filters.to)).map(r=>r.status==='reserved'?{...r,status:'unknown' as const}:r).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const offset=Math.min(integer(filters.offset??0),rows.length);const limit=Math.min(integer(filters.limit??50),100);
   const breakdown=Object.fromEntries((['accountId','projectId','provider','model'] as const).map(key=>[key,[...new Set(rows.map(r=>r[key]))].map(value=>({value,...summarize(rows.filter(r=>r[key]===value))}))])) as Record<'accountId'|'projectId'|'provider'|'model',({value:string}&CostSummary)[]>;
   let budget:ReturnType<typeof budgetStatus>|{error:string};
