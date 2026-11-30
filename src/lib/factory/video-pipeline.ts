@@ -1,4 +1,4 @@
-import { clipRanges, parseClips, segmentInstructions } from "./video-segments";
+import { clipRanges, clipHeader, parseClips, segmentInstructions } from "./video-segments";
 import { styleOf, styleContext } from "./style-reference";
 import { createHash, randomUUID } from "node:crypto";
 import type { BrandIntelVersion, Commission, CustomerAccount, Generation, PipelineStage, VideoImage, VideoPipeline, VideoPlan } from "./model";
@@ -48,6 +48,7 @@ export function pipelineIsCurrent(c: Pick<Context, "customer" | "commission" | "
 function clearAfter(p: VideoPipeline, stage: PipelineStage) {
   if (stage === "info") { delete p.beats; delete p.technical; }
   if (stage === "beats") delete p.technical;
+  if(stage==="info"||stage==="beats") delete p.technicalClips;
 }
 function gate(p: VideoPipeline | undefined, stage: PipelineStage, key: string) {
   if (stage === "info") return;
@@ -62,20 +63,25 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   const p = plan.pipeline;
   gate(p, stage, key);
   const spec = stage === "info" && d.action === "pipeline-generate" ? settings(d) : p ? { duration: p.duration, aspectRatio: p.aspectRatio, segmented:p.segmented===true } : (() => { throw new Error("Generate project information first"); })();
-  const assets = stage === "technical" ? selected(images, d.assetIds ?? p?.technical?.assetIds ?? []) : [];
-  const target = videoTargetOf(d.videoTarget ?? p?.technical?.videoTarget);
+  const clipIndex = stage==="technical" && spec.segmented ? Number(d.clipIndex) : 0;
+  const clips = clipIndex ? parseClips(p!.beats!.text,spec.duration) : [];
+  const clip = clips.find(x=>x.index===clipIndex);
+  if(stage==="technical"&&spec.segmented&&!clip) throw Error("Select an accepted director clip");
+  const previous = clip ? p?.technicalClips?.[String(clipIndex)] : p?.technical;
+  const assets = stage === "technical" ? selected(images, d.assetIds ?? previous?.assetIds ?? []) : [];
+  const target = videoTargetOf(d.videoTarget ?? previous?.videoTarget);
   const skill = VIDEO_SKILLS[target];
-  if (stage === "technical" && d.action === "pipeline-generate" && (spec.duration < 4 || assets.length > (target === "seedance-2.5" ? 9 : 10) || (target === "magi-3" && (spec.duration > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("Selected skill requires at least 4 seconds, supported aspect ratio and reference count; MAGI-2 compatibility is limited to 4–30 seconds and 16:9 or 9:16.");
+  if (stage === "technical" && d.action === "pipeline-generate" && ((clip?5:spec.duration) < 4 || assets.length > (target === "seedance-2.5" ? 9 : 10) || (target === "magi-3" && ((clip?5:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("Selected skill requires at least 4 seconds, supported aspect ratio and reference count; MAGI-2 compatibility is limited to 4–30 seconds and 16:9 or 9:16.");
   const snapshot = JSON.stringify(p || null);
   let output: string, model: string;
   if (d.action === "pipeline-generate") {
     if (!c.deps.enabled()) throw new Error("AI drafting is not configured");
     const slot = PIPELINE_SLOTS[stage], sel = await c.deps.resolve(slot);
     const body = (await effectivePrompt(repo, slot)).body;
-    const input = stage === "info" ? data : stage === "beats" ? JSON.stringify({ approvedProjectInformation: p!.info!.text }) : JSON.stringify({ approvedProjectInformation: p!.info!.text, approvedDirectorScript: p!.beats!.text, selectedAssets: metadata(assets).map((a,i)=>({...a, attachment: target === "seedance-2.5" ? "@Image"+(i+1) : "@"+a.name})), videoTarget: target });
+    const input = stage === "info" ? data : stage === "beats" ? JSON.stringify({ approvedProjectInformation: p!.info!.text }) : JSON.stringify({ approvedProjectInformation: p!.info!.text, approvedDirectorScript: p!.beats!.text, selectedClip:clip, previousClip:clip?clips[clipIndex-2]:undefined, nextClip:clip?clips[clipIndex]:undefined, selectedAssets: metadata(assets).map((a,i)=>({...a, attachment: target === "seedance-2.5" ? "@Image"+(i+1) : "@"+a.name})), videoTarget: target });
     const result = await meteredInvoke(repo, { accountId: c.customer.id, workspaceId: c.ws, projectId: c.commission.id, runId: randomUUID() }, slot, "synthesis", sel, c.actor, c.deps, {
-      instructions: body + (stage === "technical" ? "\n\nSelected skill takes precedence over conflicting editable style instructions: "+skill.instructions : "") + "\n\n" + CONTRACTS[slot] + (spec.segmented && stage!=="info"?segmentInstructions(spec.duration,stage==="technical"):""),
-      input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify(spec) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
+      instructions: body + (stage === "technical" ? "\n\nSelected skill takes precedence over conflicting editable style instructions: "+skill.instructions : "") + "\n\n" + CONTRACTS[slot] + (clip?"\nOVERRIDING CLIP CONTRACT: generate ONLY "+clipHeader(clip)+" as the first line, then OPENING:, CLOSING:, TRANSITION: and one standalone five-second technical prompt. Use only selected model attachment aliases. Preserve accepted actions, camera positioning, lens, movement, lighting, timing, sound and adjacent continuity. Total project duration is context only; this output is exactly five seconds. No other segment headers.":spec.segmented && stage==="beats"?segmentInstructions(spec.duration,false):""),
+      input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify({...spec,...(clip?{duration:5,projectDuration:spec.duration}: {})}) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
       schema: { type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string" } } }, name: "port67_pipeline_" + stage, maxOutputTokens: 12000, reasoningEffort: "low", timeoutMs: 150000
     });
     if (result.error) throw new Error(result.error);
@@ -83,20 +89,21 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     const parsed = jsonOf(result.text) as { text?: unknown };
     output = textOf(parsed?.text); model = sel.provider + " " + sel.model;
   } else {
-    const entry = p?.[stage];
+    const entry = clip ? previous : p?.[stage];
     if (!entry || d.revision !== entry.revision || p!.sourceKey !== key) throw new Error("Generate the current stage first or reload before accepting");
     if (stage === "technical" && JSON.stringify(entry.assetIds || []) !== JSON.stringify(assets.map(i => i.id))) throw new Error("Regenerate the technical prompt after changing asset selection");
     if (stage === "technical" && (entry.videoTarget !== target || entry.skillVersion !== skill.version)) throw new Error("Regenerate after changing video model or skill");
     output = textOf(d.text); model = entry.model;
   }
   checkText(stage, output, assets, target);
-  if(spec.segmented && stage!=="info") parseClips(output,spec.duration);
+  if(clip){ const header=clipHeader(clip); if(!output.startsWith(header+"\n"))throw Error("Technical output must start with "+header); parseClips(output.replace(header,"SEGMENT 01 [0-5s]"),5); } else if(spec.segmented && stage==="beats") parseClips(output,spec.duration);
   return repo.mutate(c.ws, current => {
     const latest = findPlan(current, c.commission.id, c.generation);
     if (!latest || hash(source(c, latest, imagesOf(current, c.commission.id),styleOf(current,c.commission.id))) !== key || JSON.stringify(latest.pipeline || null) !== snapshot) throw new Error("Project or pipeline changed; reload and try again");
     const next = stage === "info" && d.action === "pipeline-generate" ? { ...spec, sourceKey: key } as VideoPipeline : latest.pipeline!;
     clearAfter(next, stage);
-    next[stage] = { text: output, accepted: d.action === "pipeline-accept", revision: randomUUID(), generatedAt: new Date().toISOString(), by: c.actor, model, ...(stage === "technical" ? { videoTarget: target, skillVersion: skill.version, assetIds: assets.map(i => i.id), assetNames: assets.map(i => i.name) } : {}) };
+    const entry = { text: output, accepted: d.action === "pipeline-accept", revision: randomUUID(), generatedAt: new Date().toISOString(), by: c.actor, model, ...(stage === "technical" ? { videoTarget: target, skillVersion: skill.version, assetIds: assets.map(i => i.id), assetNames: assets.map(i => i.name) } : {}) };
+    if(clip) next.technicalClips={...next.technicalClips,[String(clipIndex)]:entry}; else next[stage]=entry;
     const saved = planFor(current, c.commission.id, c.generation, c.actor);
     saved.pipeline = next; saved.updatedAt = new Date().toISOString(); saved.updatedBy = c.actor;
     return saved;

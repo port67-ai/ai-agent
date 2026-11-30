@@ -245,6 +245,28 @@ async function main() {
   assert.equal(pipeline.technical.skillVersion, "magi-2-lite-compat-v1");
   pipeline = (await (await pipe("info", "pipeline-accept", { revision: pipeline.info.revision, text: info + "\nEdited" })).json()).plan.pipeline;
   assert.equal(pipeline.beats, undefined); assert.equal(pipeline.technical, undefined);
+  // Segmented generation preserves independent clip outputs and rejects invalid selections.
+  override={text:info};
+  pipeline=(await (await pipe("info","pipeline-generate",{duration:15,aspectRatio:"9:16",segmented:true})).json()).plan.pipeline;
+  pipeline=(await (await pipe("info","pipeline-accept",{revision:pipeline.info.revision,text:info})).json()).plan.pipeline;
+  const beatText=clipRanges(15).map(r=>clipHeader(r)+"\nOPENING: bakery\nCLOSING: bread\nTRANSITION: cut").join("\n\n");
+  override={text:beatText};
+  pipeline=(await (await pipe("beats")).json()).plan.pipeline;
+  pipeline=(await (await pipe("beats","pipeline-accept",{revision:pipeline.beats.revision,text:beatText})).json()).plan.pipeline;
+  assert.equal((await pipe("technical")).status,400);
+  assert.equal((await pipe("technical","pipeline-generate",{clipIndex:4})).status,400);
+  const clipText=(n:number)=>clipHeader(clipRanges(15)[n-1])+"\nOPENING: bakery\nCLOSING: bread\nTRANSITION: cut\nCamera: 35mm";
+  override={text:clipText(1)};
+  pipeline=(await (await pipe("technical","pipeline-generate",{clipIndex:1})).json()).plan.pipeline;
+  const firstRevision=pipeline.technicalClips["1"].revision;
+  pipeline=(await (await pipe("technical","pipeline-accept",{clipIndex:1,revision:firstRevision,text:clipText(1)})).json()).plan.pipeline;
+  assert.equal(pipeline.technicalClips["1"].accepted,true);
+  assert.equal((await pipe("technical","pipeline-generate",{clipIndex:2})).status,400,"wrong clip header");
+  override={text:clipText(2)};
+  pipeline=(await (await pipe("technical","pipeline-generate",{clipIndex:2,videoTarget:"magi-3"})).json()).plan.pipeline;
+  assert.equal(pipeline.technicalClips["1"].accepted,true);
+  assert.equal(pipeline.technicalClips["2"].videoTarget,"magi-3");
+  assert.equal(pipeline.technicalClips["2"].accepted,false);
   assert.ok((await ledger("synthesis:video-project-info")).length > 0);
   override = undefined;
   console.log("video-steps: all assertions passed");
