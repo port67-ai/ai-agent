@@ -158,11 +158,11 @@ async function main() {
   assert.equal((await adminCostReport(repo2)).baseline, null);
   console.log('Cost history and spend limits: cumulative series for day, month, 3, 6 and 12 months, harness isolation, model lists, portal limits per total, project, run and model');
 }
-void main().catch((e) => { console.error(e); process.exit(1); });
+
 
  
 // Model Costs: persistent register and inclusive, combined ledger drill-down.
-{
+async function modelCostsTests() {
   const { modelCostSettings, saveModelSubscriptions } = await import('../src/lib/factory/model-cost-settings');
   const repo = new LocalRepository(await mkdtemp(join(tmpdir(), 'model-cost-settings-')));
   const initial = await modelCostSettings(repo);
@@ -183,3 +183,4 @@ void main().catch((e) => { console.error(e); process.exit(1); });
   assert.equal(filtered.summary.estimatedMicroUsd,1000000);
   assert.equal((await adminCostReport(repo)).total,rows.length);
 }
+void main().then(modelCostsTests).catch((e) => { console.error(e); process.exit(1); });
