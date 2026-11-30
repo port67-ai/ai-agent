@@ -102,7 +102,22 @@ export default function Workspace() {
   const [selection, setSelection] = useState<WorkflowSelection>({cid:"",pid:""});
   const refresh = useCallback(async () => {
     const session = await api<{ principal: Principal | null }>("session");
-    setPrincipal(session.principal);
+    const p = session.principal;
+    let cached: WorkflowSelection = {cid:"",pid:""};
+    if (p && p.identity === "firebase" && isStaff(p)) {
+      try {
+        const raw = JSON.parse(localStorage.getItem("port67-selection:"+p.subject) || "null");
+        if (raw && typeof raw.cid==="string" && typeof raw.pid==="string") {
+          const {customers}=await api<{customers:{id:string}[]}>("customers");
+          if(customers.some(x=>x.id===raw.cid)){
+            const {commissions}=await api<{commissions:{id:string}[] }>("commissions/"+raw.cid);
+            cached={cid:raw.cid,pid:commissions.some(x=>x.id===raw.pid)?raw.pid:"",gen:typeof raw.gen==="string"?raw.gen:undefined};
+          }
+        }
+      } catch { /* inaccessible or stale selection: start without it */ }
+    }
+    setSelection(cached);
+    setPrincipal(p);
   }, []);
   useEffect(() => {
     let active = true;
@@ -111,9 +126,11 @@ export default function Workspace() {
     })();
     return () => { active = false; };
   }, [refresh]);
+  const updateSelection = useCallback((next: WorkflowSelection) => { setSelection(next); if(principal?.identity==="firebase") { try { localStorage.setItem("port67-selection:"+principal.subject,JSON.stringify(next)); } catch { /* storage unavailable */ } } }, [principal]);
+  const selectCustomer = useCallback((cid:string) => { if(cid!==selection.cid) updateSelection({cid,pid:""}); },[selection.cid,updateSelection]);
   async function signOut() {
     try { await api("logout", {}); } catch { /* the session cookie is cleared by the server; reload either way */ }
-    setPrincipal(null);
+    setSelection({cid:"",pid:""}); setPrincipal(null);
   }
 
   if (loading) return <main className="f-loading"><p>Opening your workspace…</p></main>;
@@ -161,10 +178,10 @@ export default function Workspace() {
       {isOwnerAdmin(principal) && tab === "admin" && <div className="w-page"><header className="f-page-header"><h1>Model Costs</h1></header><AdminCosts /></div>}
       {isOwnerAdmin(principal) && tab === "team" && <div className="w-page"><header className="f-page-header"><h1>Team access</h1></header><Team /></div>}
       {isOwnerAdmin(principal) && tab === "skillwriter" && <div className="w-page"><header className="f-page-header"><h1>Skill writer</h1></header><SkillWriter /></div>}
-      {tab === "overview" && <WorkflowOverview selection={selection} onSelection={setSelection} onOpen={(tab)=>setTab(tab)} />}
-      {tab === "customers" && <CustomerAccounts initialCustomer={selection.cid} />}
-      {tab === "projects" && <Projects initialCustomer={selection.cid} initialProject={selection.pid} />}
-      {tab.startsWith("video-") && <VideoSteps key={tab} section={tab.slice(6) as VideoSection} initialCustomer={selection.cid} initialProject={selection.pid} />}
+      {tab === "overview" && <WorkflowOverview selection={selection} onSelection={updateSelection} onOpen={(tab)=>setTab(tab)} />}
+      {tab === "customers" && <CustomerAccounts initialCustomer={selection.cid} onCustomer={selectCustomer} />}
+      {tab === "projects" && <Projects initialCustomer={selection.cid} initialProject={selection.pid} onSelection={updateSelection} />}
+      {tab.startsWith("video-") && <VideoSteps key={tab} section={tab.slice(6) as VideoSection} initialCustomer={selection.cid} initialProject={selection.pid} initialGeneration={selection.gen} onSelection={updateSelection} />}
     </Shell>
   );
 }
