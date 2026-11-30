@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { matchBeatAssets } from "../src/lib/factory/video-images";
 import { clipRanges, clipHeader, parseClips } from "../src/lib/factory/video-segments";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -283,3 +284,9 @@ for(const duration of [15,20,25,30]) {
   assert.throws(()=>parseClips(output.replace("[0-5s]","[0-4s]"),duration),/Invalid segment timing/);
 }
 assert.throws(()=>clipRanges(17),/divisible by five/);
+
+// Match multiple references on one line, full titles and case-insensitive identifiers.
+const referenceFixtures=[{id:"a",name:"Fragrance",title:"Fragrance"},{id:"b",name:"raw-travertine-plinth",title:"Raw Travertine Plinth"},{id:"c",name:"Maya",title:"Maya"}];
+assert.deepEqual(matchBeatAssets("Use @Fragrance, @Raw Travertine Plinth and @maya.",referenceFixtures),{ids:["a","b","c"],unmatched:[]});
+assert.deepEqual(matchBeatAssets("Use @Raw Travertine Plinth and @Fragrance.",[referenceFixtures[0]]),{ids:["a"],unmatched:["Raw Travertine Plinth"]});
+assert.deepEqual(matchBeatAssets("@Maya and @maya, not @Maya2.",referenceFixtures),{ids:["c"],unmatched:["Maya2"]});
