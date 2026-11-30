@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Building2, FolderKanban, LayoutDashboard, LogOut, Menu, ShieldCheck, Clapperboard, Bot } from "lucide-react";
+import { Building2, FolderKanban, LayoutDashboard, LogOut, Menu, ShieldCheck, Clapperboard, Bot, Users, PenLine } from "lucide-react";
 import type { Principal } from "@/lib/factory/model";
 import { AccountLogin } from "./AccountLogin";
 import { CustomerAccounts } from "./CustomerAccounts";
@@ -11,14 +11,23 @@ import { WorkflowOverview, type WorkflowSelection } from "./WorkflowOverview";
 import { Field } from "./shared";
 import { api } from "./workspace-api";
 import AiAgents from "./AiAgents";
+import AdminCosts from "./AdminCosts";
+import Team from "./Team";
+import SkillWriter from "./SkillWriter";
 
 // Video workspace shell (CHG-0103, FAC-VWS-001 and 002): producers and admins only, three sidebar entries, more added one at a time.
 // The previous portal tabs stay in the repository, parked and unreachable from here.
-type Tab = "overview" | "customers" | "projects" | "video-references" | "video-script" | "video-sheets" | "video-prompts" | "agents";
+type Tab = "overview" | "customers" | "projects" | "video-references" | "video-script" | "video-sheets" | "video-prompts" | "agents" | "admin" | "team" | "skillwriter";
 const NAV: { id: Tab; label: string; icon: typeof Building2 }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "customers", label: "Customer account", icon: Building2 },
   { id: "projects", label: "Projects", icon: FolderKanban },
+];
+const ADMIN_NAV: { id: Tab; label: string; icon: typeof Building2 }[] = [
+  { id: "agents", label: "AI Agents", icon: Bot },
+  { id: "admin", label: "Private API costs", icon: ShieldCheck },
+  { id: "team", label: "Team access", icon: Users },
+  { id: "skillwriter", label: "Skill writer", icon: PenLine },
 ];
 /** Video steps: a group in the sidebar with its four sections underneath. */
 const VIDEO_NAV: { id: Tab; label: string }[] = [
@@ -43,7 +52,7 @@ export const isOwnerAdmin = (p: Principal) => isStaff(p) && !!p.admin && p.ident
 export function Shell({ principal, tab, setTab, onSignOut, children }: { principal: Principal; tab: Tab; setTab: (t: Tab) => void; onSignOut: () => void; children: React.ReactNode }) {
   const [mobile, setMobile] = useState(false);
   const ownerAdmin = isOwnerAdmin(principal);
-  const label = tab === "agents" ? "AI Agents" : NAV.find((n) => n.id === tab)?.label || (VIDEO_NAV.some((n) => n.id === tab) ? `Video steps / ${VIDEO_NAV.find((n) => n.id === tab)!.label}` : "");
+  const label = ADMIN_NAV.find(n => n.id === tab)?.label || NAV.find((n) => n.id === tab)?.label || (VIDEO_NAV.some((n) => n.id === tab) ? `Video steps / ${VIDEO_NAV.find((n) => n.id === tab)!.label}` : "");
   return (
     <div className="f-shell">
       <aside className={"f-sidebar " + (mobile ? "open" : "")}>
@@ -62,8 +71,7 @@ export function Shell({ principal, tab, setTab, onSignOut, children }: { princip
           <>
             <div className="f-workspace-label">ADMIN</div>
             <nav aria-label="Admin">
-              <button type="button" className={tab === "agents" ? "active" : ""} aria-current={tab === "agents" ? "page" : undefined} onClick={() => { setTab("agents"); setMobile(false); }}><Bot size={18} /><span>AI Agents</span></button>
-              <Link href="/portal" className="f-text-button"><ShieldCheck size={16} /> Admin pages: costs, team</Link>
+              {ADMIN_NAV.map(({id,label,icon:Icon}) => <button key={id} type="button" className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setMobile(false); }}><Icon size={18} /><span>{label}</span></button>)}
             </nav>
           </>
         )}
@@ -150,6 +158,9 @@ export default function Workspace() {
   return (
     <Shell principal={principal} tab={tab} setTab={setTab} onSignOut={() => void signOut()}>
       {tab === "agents" && isOwnerAdmin(principal) && <div className="w-page"><header className="f-page-header"><h1>AI Agents</h1></header><AiAgents /></div>}
+      {isOwnerAdmin(principal) && tab === "admin" && <div className="w-page"><header className="f-page-header"><h1>Private API costs</h1></header><AdminCosts /></div>}
+      {isOwnerAdmin(principal) && tab === "team" && <div className="w-page"><header className="f-page-header"><h1>Team access</h1></header><Team /></div>}
+      {isOwnerAdmin(principal) && tab === "skillwriter" && <div className="w-page"><header className="f-page-header"><h1>Skill writer</h1></header><SkillWriter /></div>}
       {tab === "overview" && <WorkflowOverview selection={selection} onSelection={setSelection} onOpen={(tab)=>setTab(tab)} />}
       {tab === "customers" && <CustomerAccounts initialCustomer={selection.cid} />}
       {tab === "projects" && <Projects initialCustomer={selection.cid} initialProject={selection.pid} />}
