@@ -544,7 +544,7 @@ export type VideoPrompts = { overall: string; shots: { shot: number; prompt: str
 export type PipelineStage = "info" | "beats" | "technical";
 export type VideoTarget = "seedance-2.5" | "magi-3";
 export type PipelineEntry = { videoTarget?: VideoTarget; skillVersion?: string; text: string; accepted: boolean; revision: string; generatedAt: string; by: string; model: string; assetIds?: string[]; assetNames?: string[] };
-export type VideoPipeline = { duration: number; aspectRatio: string; sourceKey: string; info?: PipelineEntry; beats?: PipelineEntry; technical?: PipelineEntry };
+export type VideoPipeline = { segmented?: boolean; duration: number; aspectRatio: string; sourceKey: string; info?: PipelineEntry; beats?: PipelineEntry; technical?: PipelineEntry };
 export type VideoPlan = {
   pipeline?: VideoPipeline;
   id: string; commissionId: string; generation: Generation;
