@@ -244,7 +244,7 @@ async function main() {
   assert.equal((await pipe("technical", "pipeline-accept", { revision: pipeline.technical.revision, text: pipeline.technical.text, videoTarget: "magi-3" })).status, 400);
   override = { text: "Concise timed shots. Audio: natural sound." };
   pipeline = (await (await pipe("technical", "pipeline-generate", { videoTarget: "magi-3" })).json()).plan.pipeline;
-  assert.equal(pipeline.technical.skillVersion, "magi-2-lite-compat-v2-brand");
+  assert.equal(pipeline.technical.skillVersion, "magicut-v1-adapter");
   pipeline = (await (await pipe("info", "pipeline-accept", { revision: pipeline.info.revision, text: info + "\nEdited" })).json()).plan.pipeline;
   assert.equal(pipeline.beats, undefined); assert.equal(pipeline.technical, undefined);
   // Segmented generation preserves independent clip outputs and rejects invalid selections.
@@ -298,5 +298,5 @@ assert.match(BRAND_CONTINUITY_RULES,/Do not infer branding from company names/);
 assert.match(BRAND_CONTINUITY_RULES,/do not generate substitute branding/);
 assert.match(BRAND_CONTINUITY_RULES,/compositing the original artwork/);
 assert.match(VIDEO_SKILLS["seedance-2.5"].instructions,/preserve approved static shots/);
-assert.match(VIDEO_SKILLS["magi-3"].instructions,/evidenced in the approved branding sheets/);
+assert.match(VIDEO_SKILLS["magi-3"].instructions,/sole visual authority for branding/);
 assert.doesNotMatch(VIDEO_SKILLS["magi-3"].instructions,/No text, no subtitles, no logos/);
