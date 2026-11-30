@@ -16,7 +16,7 @@ import { api } from "./workspace-api";
 export type VideoSection = "references" | "script" | "sheets" | "prompts";
 const NOTICE: Record<string, string> = { "reference-add": "Reference added.", "reference-update": "Reference saved.", "reference-remove": "Reference removed.", "reference-accept": "Updated.", "script-save": "Script saved.", "sheet-add": "Sheet added.", "sheet-update": "Sheet saved.", "sheet-remove": "Sheet removed.", "sheet-accept": "Updated.", "prompts-save": "Prompt edits saved." };
 
-export function VideoSteps({ section, initialCustomer = "", initialProject = "" }: { section: VideoSection; initialCustomer?: string; initialProject?: string }) {
+export function VideoSteps({ section, initialCustomer = "", initialProject = "", initialGeneration, onSelection }: { section: VideoSection; initialCustomer?: string; initialProject?: string; initialGeneration?: string; onSelection?: (s:{cid:string;pid:string;gen?:string})=>void }) {
   const [customers, setCustomers] = useState<Pick<CustomerAccount, "id" | "name">[]>([]);
   const [cid, setCid] = useState("");
   const [projects, setProjects] = useState<Commission[]>([]);
@@ -55,11 +55,11 @@ export function VideoSteps({ section, initialCustomer = "", initialProject = "" 
         if (!alive) return;
         setCustomers(d.customers);
         const customer=d.customers.find(c=>c.id===initialCustomer)||d.customers[0];
-        if(customer){ await chooseCustomer(customer.id); if(customer.id===initialCustomer&&initialProject){ const list=await api<{commissions:Commission[]}>(`commissions/${customer.id}`); const p=list.commissions.find(x=>x.id===initialProject); if(p&&alive){ setPid(p.id); const first=GENERATIONS.find(g=>(p.directionGenerations||[]).includes(g.key)&&p.audience?.[g.key]); setGen(first?.key||""); if(first) await loadPlan(customer.id,p.id,first.key); if(section==="prompts") setImages((await api<{images:LibraryImage[]}>(`video-images/${customer.id}/${p.id}`)).images); } } }
+        if(customer){ await chooseCustomer(customer.id); if(customer.id===initialCustomer&&initialProject){ const list=await api<{commissions:Commission[]}>(`commissions/${customer.id}`); const p=list.commissions.find(x=>x.id===initialProject); if(p&&alive){ setPid(p.id); const eligible=GENERATIONS.filter(g=>(p.directionGenerations||[]).includes(g.key)&&p.audience?.[g.key]); const first=eligible.find(g=>g.key===initialGeneration)||eligible[0]; setGen(first?.key||""); if(first) await loadPlan(customer.id,p.id,first.key); if(section==="prompts") setImages((await api<{images:LibraryImage[]}>(`video-images/${customer.id}/${p.id}`)).images); } } }
       } catch (e) { if (alive) setError((e as Error).message); } finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [chooseCustomer,initialCustomer,initialProject,loadPlan,section]);
+  }, [chooseCustomer,initialCustomer,initialProject,initialGeneration,loadPlan,section]);
 
   const chooseProject = (id: string) => run(async () => {
     setPid(id); setPlan(null); setSeed(undefined); setImages([]);
@@ -67,9 +67,9 @@ export function VideoSteps({ section, initialCustomer = "", initialProject = "" 
     const first = GENERATIONS.find((g) => (p?.directionGenerations || []).includes(g.key) && p?.audience?.[g.key]);
     setGen(first?.key || "");
     if (first) await loadPlan(cid, id, first.key);
-    if (section === "prompts" && id) setImages((await api<{ images: LibraryImage[] }>(`video-images/${cid}/${id}`)).images);
+    if (section === "prompts" && id) setImages((await api<{ images: LibraryImage[] }>(`video-images/${cid}/${id}`)).images); onSelection?.({cid,pid:id,gen:first?.key});
   });
-  const chooseGen = (g: Generation) => run(async () => { setGen(g); setPlan(null); await loadPlan(cid, pid, g); });
+  const chooseGen = (g: Generation) => run(async () => { setGen(g); setPlan(null); await loadPlan(cid, pid, g); onSelection?.({cid,pid,gen:g}); });
   const base = `video/${cid}/${pid}/${gen}`;
   const save = (action: string, payload: Record<string, unknown>) => run(async () => { setPlan((await api<{ plan: VideoPlan }>(base, { action, ...payload })).plan); }, NOTICE[action] || "Saved.");
   const generate = async (step: "references" | "script" | "sheets" | "prompts", extra: Record<string, unknown> = {}) => {
@@ -98,10 +98,10 @@ export function VideoSteps({ section, initialCustomer = "", initialProject = "" 
         <>
           <div className="w-pickers">
             <Field label="Customer account">
-              <select aria-label="Customer account" value={cid} onChange={(e) => void run(() => chooseCustomer(e.target.value))}>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              <select aria-label="Customer account" value={cid} disabled={busy} onChange={(e) => { const id=e.target.value; void run(async()=>{await chooseCustomer(id);onSelection?.({cid:id,pid:""});}); }}>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             </Field>
             <Field label="Project">
-              <select aria-label="Project" value={pid} onChange={(e) => void chooseProject(e.target.value)}>
+              <select aria-label="Project" value={pid} disabled={busy} onChange={(e) => void chooseProject(e.target.value)}>
                 <option value="">{projects.length ? "Choose a project" : "No projects yet"}</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
