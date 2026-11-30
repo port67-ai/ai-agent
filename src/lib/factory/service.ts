@@ -680,7 +680,7 @@ export async function handleFactory(
         await reconcileApiCall(repository,text(data.id,"call",100,true),{actualMicroUsd:Number(data.actualMicroUsd),reference:text(data.reference,"reference",100,true),actor:a.subject});
       }
       const q=new URL(request.url).searchParams;
-      return json({...(await adminCostReport(repository,{accountId:q.get("accountId")||undefined,projectId:q.get("projectId")||undefined,provider:q.get("provider")||undefined,model:q.get("model")||undefined,offset:q.has("offset")?Number(q.get("offset")):undefined,limit:q.has("limit")?Number(q.get("limit")):undefined})),...(repriceResult?{repriceResult}:{})});
+      return json({...(await adminCostReport(repository,{accountId:q.get("accountId")||undefined,projectId:q.get("projectId")||undefined,provider:q.get("provider")||undefined,model:q.get("model")||undefined,agent:q.get("agent")||undefined,stage:q.get("stage")||undefined,from:q.get("from")||undefined,to:q.get("to")||undefined,offset:q.has("offset")?Number(q.get("offset")):undefined,limit:q.has("limit")?Number(q.get("limit")):undefined})),...(repriceResult?{repriceResult}:{})});
     }
     if (route === "admin/team") {
       // Owner only. Producers are added here by verified email; admins come only from PORT67_ADMIN_UIDS.
