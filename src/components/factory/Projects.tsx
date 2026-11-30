@@ -16,7 +16,7 @@ const NOTICES: Record<string, string> = {
   "evidence-add": "Evidence added.", "evidence-update": "Evidence saved.", "evidence-remove": "Evidence removed.", confirm: "Confirmation updated.", brief: "Project details saved.", "audience-save": "Age group saved.", direction: "Direction selection updated.",
 };
 
-export function Projects({ initialCustomer = "", initialProject = "" }: { initialCustomer?: string; initialProject?: string } = {}) {
+export function Projects({ initialCustomer = "", initialProject = "", onSelection }: { initialCustomer?: string; initialProject?: string; onSelection?: (s:{cid:string;pid:string})=>void } = {}) {
   const [customers, setCustomers] = useState<Pick<CustomerAccount, "id" | "name">[]>([]);
   const [cid, setCid] = useState("");
   const [list, setList] = useState<Commission[]>([]);
@@ -54,7 +54,7 @@ export function Projects({ initialCustomer = "", initialProject = "" }: { initia
 
   const open = (id: string) => run(async () => {
     const data = await api<{ commission: Commission; customer: { redLines: RedLine[] } }>(`commissions/${cid}/${id}`);
-    setDetail({ commission: data.commission, redLines: data.customer.redLines }); setView("inputs");
+    setDetail({ commission: data.commission, redLines: data.customer.redLines }); setView("inputs"); onSelection?.({cid,pid:id});
   });
   async function save(action: string, payload: Record<string, unknown>) {
     if (!detail) return false;
@@ -91,11 +91,11 @@ export function Projects({ initialCustomer = "", initialProject = "" }: { initia
         <div className="w-full-editor">
           <div className="w-selection-toolbar">
             <Field label="Customer account">
-              <select aria-label="Customer account" value={cid} disabled={busy} onChange={(e) => void run(() => choose(e.target.value))}>
+              <select aria-label="Customer account" value={cid} disabled={busy} onChange={(e) => { const id=e.target.value; void run(async()=>{await choose(id);onSelection?.({cid:id,pid:""});}); }}>
                 {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </Field>
-            <Field label="Project"><select aria-label="Project" value={detail?.commission.id||""} disabled={busy||!list.length} onChange={e=>{if(e.target.value)void open(e.target.value);else setDetail(null)}}><option value="">{list.length?"Choose a project":"No projects yet"}</option>{list.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+            <Field label="Project"><select aria-label="Project" value={detail?.commission.id||""} disabled={busy||!list.length} onChange={e=>{if(e.target.value)void open(e.target.value);else {setDetail(null);onSelection?.({cid,pid:""});}}}><option value="">{list.length?"Choose a project":"No projects yet"}</option>{list.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
             <form className="w-inline-create w-create-project" aria-label="New project" onSubmit={async (e) => {
               e.preventDefault();
               const form = e.currentTarget;
