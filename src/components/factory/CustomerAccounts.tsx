@@ -8,7 +8,7 @@ import { Empty, Field } from "./shared";
 import { api, uploadFile } from "./workspace-api";
 
 // Customer account page of the video workspace (CHG-0103): the list of companies and the editor for the chosen one.
-export function CustomerAccounts({ initialCustomer = "" }: { initialCustomer?: string } = {}) {
+export function CustomerAccounts({ initialCustomer = "", onCustomer }: { initialCustomer?: string; onCustomer?: (id:string)=>void } = {}) {
   const [customers, setCustomers] = useState<CustomerAccount[]>([]);
   const [selected, setSelected] = useState(initialCustomer);
   const [loading, setLoading] = useState(true);
@@ -67,7 +67,7 @@ export function CustomerAccounts({ initialCustomer = "" }: { initialCustomer?: s
       {loading ? <p>Opening customer accounts…</p> : (
         <div className="w-full-editor">
           <div className="w-selection-toolbar">
-            <Field label="Customer account"><select aria-label="Customer account" value={selected} disabled={busy||!customers.length} onChange={e=>{setSelected(e.target.value);setFound(undefined);setNotice("");setError("")}}>{!customers.length&&<option value="">No customer accounts yet</option>}{customers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+            <Field label="Customer account"><select aria-label="Customer account" value={selected} disabled={busy||!customers.length} onChange={e=>{setSelected(e.target.value);onCustomer?.(e.target.value);setFound(undefined);setNotice("");setError("")}}>{!customers.length&&<option value="">No customer accounts yet</option>}{customers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
             <form className="w-inline-create w-create-customer" aria-label="New customer account" onSubmit={async (e) => {
               e.preventDefault();
               const form = e.currentTarget;
@@ -75,7 +75,7 @@ export function CustomerAccounts({ initialCustomer = "" }: { initialCustomer?: s
               await run(async () => {
                 const result = await api<{ customer: CustomerAccount }>("customers", { name: d.get("name"), website: d.get("website") });
                 setCustomers((list) => [...list, result.customer]);
-                setSelected(result.customer.id);
+                setSelected(result.customer.id); onCustomer?.(result.customer.id);
                 setFound(undefined);
                 form.reset();
               }, "Customer account created.");
