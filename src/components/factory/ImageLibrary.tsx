@@ -1,4 +1,5 @@
 "use client";
+import { assetFilename, assetUrl, downloadAssets } from "./asset-downloads";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { Images, Sparkles, FileText } from "lucide-react";
 import type { ReactNode } from "react";
@@ -32,6 +33,10 @@ export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSe
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState<UploadItem[]>([]);
   const [filter, setFilter] = useState("All");
+  const [marked,setMarked]=useState<string[]>([]);
+  const [downloading,setDownloading]=useState(false);
+  const [downloadError,setDownloadError]=useState("");
+  async function pack(items:LibraryImage[]){setDownloading(true);setDownloadError("");try{await downloadAssets(cid,items,"project-"+(items[0]?.commissionId||"assets"));}catch(e){setDownloadError((e as Error).message);}finally{setDownloading(false);}}
   const visible = images.filter(i => filter === "All" || (i.category || "Uncategorised") === filter);
   const idx = Math.max(0, images.findIndex((i) => i.id === selectedId));
   const sel = images[idx];
@@ -53,7 +58,7 @@ export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSe
         <div className="w-actions"><button className="f-button" disabled={busy || pending.some(i => !i.category || !slugName(i.title))}>Upload {pending.length} images</button><button type="button" className="f-button secondary" onClick={() => setPending([])}>Cancel</button></div>
       </form>}
       {images.length > 0 && <div className="w-asset-filters" aria-label="Filter images">{["All", ...IMAGE_CATEGORIES, "Uncategorised"].map(c => <button type="button" key={c} aria-pressed={filter === c} className="f-button secondary small" onClick={() => { setFilter(c); const first = images.find(i => c === "All" || (i.category || "Uncategorised") === c); if (first) onSelect(first.id); }}>{c}</button>)}</div>}
-      {progress && <p className="f-small" role="status">{progress}</p>}
+      {images.length>0&&<div className="w-actions"><button type="button" className="f-button secondary" disabled={downloading||!marked.some(id=>images.some(i=>i.id===id))} onClick={()=>void pack(images.filter(i=>marked.includes(i.id)))}>Download selected ZIP</button><button type="button" className="f-button secondary" disabled={downloading} onClick={()=>void pack(images)}>Download all assets ZIP</button></div>}{downloadError&&<p role="alert">{downloadError}</p>}{progress && <p className="f-small" role="status">{progress}</p>}
       {images.length === 0 ? (
         <p className="w-lib-empty">No images yet. Upload a picture of a person, the product, a place or a prop.</p>
       ) : (
@@ -68,6 +73,7 @@ export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSe
                     <img src={src(cid, i)} alt={i.description || i.name} loading="lazy" />
                     <small className="w-asset-tag">{i.category || "Uncategorised"}</small><strong>{i.title || i.name}</strong><span>@{i.name}</span>
                   </button>
+                  <label><input type="checkbox" checked={marked.includes(i.id)} onChange={e=>setMarked(old=>e.target.checked?[...old,i.id]:old.filter(id=>id!==i.id))}/> Include in ZIP</label> <a className="f-button secondary small" href={assetUrl(cid,i)} download={assetFilename(i)}>Download {i.name}</a>
                 </li>
               ))}
             </ul>
@@ -94,7 +100,7 @@ export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSe
                 <p className="f-small">{sel.mime.replace("image/", "").toUpperCase()}, {size(sel.bytes)}, added {sel.uploadedAt.slice(0, 10)}.</p>
                 <div className="w-actions">
                   <button className="f-button" disabled={busy}>Save</button>
-                  <CopyName name={sel.name} />
+                  <CopyName name={sel.name} /><a className="f-button secondary small" href={assetUrl(cid,sel)} download={assetFilename(sel)}>Download original</a>
                   {confirm === sel.id
                     ? <><button type="button" className="f-button danger small" disabled={busy} onClick={() => { setConfirm(""); onRemove(sel.id); }}>Yes, delete @{sel.name}</button><button type="button" className="f-button secondary small" onClick={() => setConfirm("")}>Keep</button></>
                     : <button type="button" className="f-button secondary small" disabled={busy} onClick={() => setConfirm(sel.id)}><Trash2 size={14} /> Delete</button>}
