@@ -6,6 +6,7 @@ import { youtubeVideoUrl } from "./public-video";
 import { researchContextHash } from "./research-catalog";
 import { allSegmentEvidence } from "./evidence";
 import { costSeries, type SeriesRange } from "./cost-series";
+import { modelCostSettings, saveModelSubscriptions } from "./model-cost-settings";
 import { approvalOverview, loadApprovalMode, saveApprovalMode } from "./approval-mode";
 import { meteredModelCall } from "./metering";
 import { registerAccount, listAccounts, canCreateProject } from "./accounts";
@@ -663,6 +664,11 @@ export async function handleFactory(
     if (path[0] === "workflow-overview") return await handleWorkflowOverview(request, path, a, data);
     if (isVideoRoute(path)) return await handleVideo(request, path, a, data);
     if (isVideoImageRoute(path)) return await handleVideoImages(request, path, a, data);
+    if (route === "admin/model-cost-settings") {
+      if(!a.admin || a.identity!=="firebase" || a.demo) return json({error:"Forbidden: owner admin access required"},403);
+      if(request.method==="POST") await saveModelSubscriptions(repository,data.subscriptions,a.subject);
+      return json(await modelCostSettings(repository));
+    }
     if (route === "admin/costs/series") {
       if(!a.admin || a.identity!=="firebase" || a.demo) return json({error:"Forbidden: owner admin access required"},403);
       const q=new URL(request.url).searchParams;
