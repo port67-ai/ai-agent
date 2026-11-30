@@ -1,3 +1,4 @@
+import { clipRanges, parseClips, segmentInstructions } from "./video-segments";
 import { styleOf, styleContext } from "./style-reference";
 import { createHash, randomUUID } from "node:crypto";
 import type { BrandIntelVersion, Commission, CustomerAccount, Generation, PipelineStage, VideoImage, VideoPipeline, VideoPlan } from "./model";
@@ -22,7 +23,7 @@ function settings(d: Record<string, unknown>) {
   const duration = Number(d.duration), aspectRatio = String(d.aspectRatio || "");
   if (!Number.isInteger(duration) || duration < 3 || duration > 120) throw new Error("Choose a whole-number duration from 3 to 120 seconds");
   if (!RATIOS.includes(aspectRatio)) throw new Error("Choose an aspect ratio");
-  return { duration, aspectRatio };
+  const segmented=d.segmented===true; if(segmented) clipRanges(duration); return { duration, aspectRatio, ...(segmented?{segmented:true}:{}) };
 }
 function selected(images: VideoImage[], value: unknown) {
   if (!Array.isArray(value) || value.some(x => typeof x !== "string") || new Set(value).size !== value.length) throw new Error("Choose valid project assets");
@@ -60,7 +61,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   const images = imagesOf(db, c.commission.id), style=styleOf(db,c.commission.id), data = source(c, plan, images,style), key = hash(data);
   const p = plan.pipeline;
   gate(p, stage, key);
-  const spec = stage === "info" && d.action === "pipeline-generate" ? settings(d) : p ? { duration: p.duration, aspectRatio: p.aspectRatio } : (() => { throw new Error("Generate project information first"); })();
+  const spec = stage === "info" && d.action === "pipeline-generate" ? settings(d) : p ? { duration: p.duration, aspectRatio: p.aspectRatio, segmented:p.segmented===true } : (() => { throw new Error("Generate project information first"); })();
   const assets = stage === "technical" ? selected(images, d.assetIds ?? p?.technical?.assetIds ?? []) : [];
   const target = videoTargetOf(d.videoTarget ?? p?.technical?.videoTarget);
   const skill = VIDEO_SKILLS[target];
@@ -73,7 +74,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     const body = (await effectivePrompt(repo, slot)).body;
     const input = stage === "info" ? data : stage === "beats" ? JSON.stringify({ approvedProjectInformation: p!.info!.text }) : JSON.stringify({ approvedProjectInformation: p!.info!.text, approvedDirectorScript: p!.beats!.text, selectedAssets: metadata(assets).map((a,i)=>({...a, attachment: target === "seedance-2.5" ? "@Image"+(i+1) : "@"+a.name})), videoTarget: target });
     const result = await meteredInvoke(repo, { accountId: c.customer.id, workspaceId: c.ws, projectId: c.commission.id, runId: randomUUID() }, slot, "synthesis", sel, c.actor, c.deps, {
-      instructions: body + (stage === "technical" ? "\n\nSelected skill takes precedence over conflicting editable style instructions: "+skill.instructions : "") + "\n\n" + CONTRACTS[slot],
+      instructions: body + (stage === "technical" ? "\n\nSelected skill takes precedence over conflicting editable style instructions: "+skill.instructions : "") + "\n\n" + CONTRACTS[slot] + (spec.segmented && stage!=="info"?segmentInstructions(spec.duration,stage==="technical"):""),
       input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify(spec) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
       schema: { type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string" } } }, name: "port67_pipeline_" + stage, maxOutputTokens: 12000, reasoningEffort: "low", timeoutMs: 150000
     });
@@ -89,6 +90,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     output = textOf(d.text); model = entry.model;
   }
   checkText(stage, output, assets, target);
+  if(spec.segmented && stage!=="info") parseClips(output,spec.duration);
   return repo.mutate(c.ws, current => {
     const latest = findPlan(current, c.commission.id, c.generation);
     if (!latest || hash(source(c, latest, imagesOf(current, c.commission.id),styleOf(current,c.commission.id))) !== key || JSON.stringify(latest.pipeline || null) !== snapshot) throw new Error("Project or pipeline changed; reload and try again");
