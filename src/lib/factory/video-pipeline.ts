@@ -71,7 +71,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   const assets = stage === "technical" ? selected(images, d.assetIds ?? previous?.assetIds ?? []) : [];
   const target = videoTargetOf(d.videoTarget ?? previous?.videoTarget);
   const skill = VIDEO_SKILLS[target];
-  if (stage === "technical" && d.action === "pipeline-generate" && ((clip?5:spec.duration) < 4 || assets.length > (target === "seedance-2.5" ? 9 : 10) || (target === "magi-3" && ((clip?5:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("Selected skill requires at least 4 seconds, supported aspect ratio and reference count; MAGI-3 compatibility profile is conservatively limited to 4–30 seconds and 16:9 or 9:16.");
+  if (stage === "technical" && d.action === "pipeline-generate" && ((clip?5:spec.duration) < 4 || assets.length > (target === "seedance-2.5" ? 9 : 10) || (target === "magi-2" && ((clip?5:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("Selected skill requires at least 4 seconds, supported aspect ratio and reference count; MAGI-2 is conservatively limited to 4–30 seconds and 16:9 or 9:16.");
   const snapshot = JSON.stringify(p || null);
   let output: string, model: string;
   if (d.action === "pipeline-generate") {
