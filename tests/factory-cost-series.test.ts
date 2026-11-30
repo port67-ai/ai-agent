@@ -160,7 +160,7 @@ async function main() {
 }
 
 
- 
+
 // Model Costs: persistent register and inclusive, combined ledger drill-down.
 async function modelCostsTests() {
   const { modelCostSettings, saveModelSubscriptions } = await import('../src/lib/factory/model-cost-settings');
