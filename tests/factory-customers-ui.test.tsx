@@ -107,7 +107,10 @@ assert.match(asProducer, /class="active"[^>]*><svg[^>]*>.*?<\/svg><span>Customer
 assert.match(asProducer, /Producer<\/span>/);
 assert.doesNotMatch(asProducer, /Admin pages/, "producers do not see the admin group");
 assert.match(shell(admin), /<span>AI Agents<\/span><\/button>/);
-assert.match(shell(admin), /Admin pages: costs, team/);
+for (const label of ["Private API costs","Team access","Skill writer"]) {
+  assert.match(shell(admin), new RegExp(`<span>${label}</span></button>`));
+  assert.doesNotMatch(asProducer, new RegExp(label));
+}
 assert.match(shell(admin, "agents"), /class="active" aria-current="page"[^>]*><svg[^>]*>.*?<\/svg><span>AI Agents<\/span>/);
 assert.doesNotMatch(asProducer, /AI Agents/);
 assert.doesNotMatch(shell({...admin, demo:true}), /AI Agents/);
