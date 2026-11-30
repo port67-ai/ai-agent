@@ -25,7 +25,7 @@ const NAV: { id: Tab; label: string; icon: typeof Building2 }[] = [
 ];
 const ADMIN_NAV: { id: Tab; label: string; icon: typeof Building2 }[] = [
   { id: "agents", label: "AI Agents", icon: Bot },
-  { id: "admin", label: "Private API costs", icon: ShieldCheck },
+  { id: "admin", label: "Model Costs", icon: ShieldCheck },
   { id: "team", label: "Team access", icon: Users },
   { id: "skillwriter", label: "Skill writer", icon: PenLine },
 ];
@@ -158,7 +158,7 @@ export default function Workspace() {
   return (
     <Shell principal={principal} tab={tab} setTab={setTab} onSignOut={() => void signOut()}>
       {tab === "agents" && isOwnerAdmin(principal) && <div className="w-page"><header className="f-page-header"><h1>AI Agents</h1></header><AiAgents /></div>}
-      {isOwnerAdmin(principal) && tab === "admin" && <div className="w-page"><header className="f-page-header"><h1>Private API costs</h1></header><AdminCosts /></div>}
+      {isOwnerAdmin(principal) && tab === "admin" && <div className="w-page"><header className="f-page-header"><h1>Model Costs</h1></header><AdminCosts /></div>}
       {isOwnerAdmin(principal) && tab === "team" && <div className="w-page"><header className="f-page-header"><h1>Team access</h1></header><Team /></div>}
       {isOwnerAdmin(principal) && tab === "skillwriter" && <div className="w-page"><header className="f-page-header"><h1>Skill writer</h1></header><SkillWriter /></div>}
       {tab === "overview" && <WorkflowOverview selection={selection} onSelection={setSelection} onOpen={(tab)=>setTab(tab)} />}
