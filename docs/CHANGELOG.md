@@ -939,3 +939,7 @@ FAC-VWS-025/029/030 (integration groundwork only). PRD impact: none; existing ge
 
 ## CHG-0136 — Restore owner AI Agents navigation (29 November 2026)
 FAC-VWS-001/002. PRD impact: none; restore direct owner-only access to existing AI Agents and Artlist connection panel in the video workspace, without changing generation or API permissions. Existing legacy link retained for costs and team. Owner Firebase admin guard shared between navigation and content; regression assertions cover active state and non-owner exclusion. CI and live deployment pending. Branch fix/admin-ai-agents-navigation.
+
+
+## CHG-0137 — Direct owner configuration navigation (30 November 2026)
+FAC-VWS-001/002. PRD impact: none; existing owner-only AI Agents, private API costs, team access and skill writer pages now directly available in video workspace. Preserve server-side Firebase UID allowlist and existing authorisation checks. Owner login requires actual verified Firebase UID in Render PORT67_ADMIN_UIDS; email address alone is deliberately not an admin grant. Live account configuration cannot be verified from repository. Regression assertions updated; CI and deployment pending. Branch fix/owner-admin-configuration.
