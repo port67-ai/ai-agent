@@ -158,4 +158,29 @@ async function main() {
   assert.equal((await adminCostReport(repo2)).baseline, null);
   console.log('Cost history and spend limits: cumulative series for day, month, 3, 6 and 12 months, harness isolation, model lists, portal limits per total, project, run and model');
 }
-void main().catch((e) => { console.error(e); process.exit(1); });
+
+
+
+// Model Costs: persistent register and inclusive, combined ledger drill-down.
+async function modelCostsTests() {
+  const { modelCostSettings, saveModelSubscriptions } = await import('../src/lib/factory/model-cost-settings');
+  const repo = new LocalRepository(await mkdtemp(join(tmpdir(), 'model-cost-settings-')));
+  const initial = await modelCostSettings(repo);
+  assert.equal(initial.subscriptionsPersisted, false);
+  assert.equal(initial.subscriptions.find(s=>s.provider==='artlist')?.monthlyCredits, 40000);
+  assert.equal(initial.subscriptions.find(s=>s.provider==='higgsfield')?.paidMinor, null);
+  const records = initial.subscriptions.map(s=>({...s,paidMinor:12345}));
+  await saveModelSubscriptions(repo, records, 'owner');
+  const loaded = await modelCostSettings(repo);
+  assert.equal(loaded.subscriptionsPersisted,true);
+  assert.equal(loaded.subscriptions[0].paidMinor,12345);
+  await assert.rejects(saveModelSubscriptions(repo,[{...records[0],paidMinor:-1}],'owner'),/Invalid subscription/);
+  await assert.rejects(saveModelSubscriptions(repo,[records[0],records[0]],'owner'),/Duplicate subscription/);
+  await repo.mutate('factory-admin-ledger',db=>{db.apiCalls=rows;});
+  const filtered=await adminCostReport(repo,{provider:'openai',model:'gpt-a',agent:'research:brand',stage:'research',from:'2026-11-10',to:'2026-11-14'});
+  assert.equal(filtered.total,2);
+  assert.equal(filtered.summary.actualMicroUsd,1500000);
+  assert.equal(filtered.summary.estimatedMicroUsd,1000000);
+  assert.equal((await adminCostReport(repo)).total,rows.length);
+}
+void main().then(modelCostsTests).catch((e) => { console.error(e); process.exit(1); });

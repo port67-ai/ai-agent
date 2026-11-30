@@ -6,6 +6,7 @@ import { youtubeVideoUrl } from "./public-video";
 import { researchContextHash } from "./research-catalog";
 import { allSegmentEvidence } from "./evidence";
 import { costSeries, type SeriesRange } from "./cost-series";
+import { modelCostSettings, saveModelSubscriptions } from "./model-cost-settings";
 import { approvalOverview, loadApprovalMode, saveApprovalMode } from "./approval-mode";
 import { meteredModelCall } from "./metering";
 import { registerAccount, listAccounts, canCreateProject } from "./accounts";
@@ -663,6 +664,11 @@ export async function handleFactory(
     if (path[0] === "workflow-overview") return await handleWorkflowOverview(request, path, a, data);
     if (isVideoRoute(path)) return await handleVideo(request, path, a, data);
     if (isVideoImageRoute(path)) return await handleVideoImages(request, path, a, data);
+    if (route === "admin/model-cost-settings") {
+      if(!a.admin || a.identity!=="firebase" || a.demo) return json({error:"Forbidden: owner admin access required"},403);
+      if(request.method==="POST") await saveModelSubscriptions(repository,data.subscriptions,a.subject);
+      return json(await modelCostSettings(repository));
+    }
     if (route === "admin/costs/series") {
       if(!a.admin || a.identity!=="firebase" || a.demo) return json({error:"Forbidden: owner admin access required"},403);
       const q=new URL(request.url).searchParams;
@@ -680,7 +686,7 @@ export async function handleFactory(
         await reconcileApiCall(repository,text(data.id,"call",100,true),{actualMicroUsd:Number(data.actualMicroUsd),reference:text(data.reference,"reference",100,true),actor:a.subject});
       }
       const q=new URL(request.url).searchParams;
-      return json({...(await adminCostReport(repository,{accountId:q.get("accountId")||undefined,projectId:q.get("projectId")||undefined,provider:q.get("provider")||undefined,model:q.get("model")||undefined,offset:q.has("offset")?Number(q.get("offset")):undefined,limit:q.has("limit")?Number(q.get("limit")):undefined})),...(repriceResult?{repriceResult}:{})});
+      return json({...(await adminCostReport(repository,{accountId:q.get("accountId")||undefined,projectId:q.get("projectId")||undefined,provider:q.get("provider")||undefined,model:q.get("model")||undefined,agent:q.get("agent")||undefined,stage:q.get("stage")||undefined,from:q.get("from")||undefined,to:q.get("to")||undefined,offset:q.has("offset")?Number(q.get("offset")):undefined,limit:q.has("limit")?Number(q.get("limit")):undefined})),...(repriceResult?{repriceResult}:{})});
     }
     if (route === "admin/team") {
       // Owner only. Producers are added here by verified email; admins come only from PORT67_ADMIN_UIDS.

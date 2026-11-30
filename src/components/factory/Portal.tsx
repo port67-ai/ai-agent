@@ -113,13 +113,13 @@ const nav: { id: Tab; label: string; icon: typeof Layers3 }[] = [
   { id: "team", label: "Team access", icon: Users },
   { id: "agents", label: "AI agents", icon: Bot },
   { id: "skillwriter", label: "Skill writer", icon: Sparkles },
-  { id: "admin", label: "Private API costs", icon: ShieldCheck },
+  { id: "admin", label: "Model Costs", icon: ShieldCheck },
 ];
 /** Owner and setup pages are not about one project, so they get their own subtitle and no account or project pickers. */
 const adminSubtitles: Partial<Record<Tab, string>> = {
   team: "Decide who can work as a producer.",
   agents: "Every agent, the model that runs it, how they pass data, and what each has done.",
-  admin: "Private API spend against your monthly cap.",
+  admin: "Model expenditure, pricing and utilisation.",
   setup: "Check the live workspace is ready.",
 };
 async function api(path: string, data?: unknown) {

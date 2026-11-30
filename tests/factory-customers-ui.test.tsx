@@ -101,13 +101,13 @@ const asProducer = shell(producer);
 assert.deepEqual([...asProducer.matchAll(/<nav aria-label="Workspace navigation">(.*?)<\/nav>/g)][0][1].match(/<button/g)?.length, 7);
 for (const label of ["Overview", "Customer account", "Projects"]) assert.match(asProducer, new RegExp(`</svg><span>${label}</span></button>`), label);
 for (const label of ["References", "Scripting", "Project assets", "Video generation"]) assert.match(asProducer, new RegExp(`<span>${label}</span></button>`), label);
-for (const old of ["Research room", "Business brief", "Campaign direction", "Ideas bank", "Video advert", "Asset library", "Performance learning", "Capabilities", "Workspace setup", "Team access", "Skill writer", "Private API costs"])
+for (const old of ["Research room", "Business brief", "Campaign direction", "Ideas bank", "Video advert", "Asset library", "Performance learning", "Capabilities", "Workspace setup", "Team access", "Skill writer", "Model Costs"])
   assert.doesNotMatch(asProducer, new RegExp(old), old + " is parked, not in the new shell");
 assert.match(asProducer, /class="active"[^>]*><svg[^>]*>.*?<\/svg><span>Customer account<\/span>/, "current page highlighted");
 assert.match(asProducer, /Producer<\/span>/);
 assert.doesNotMatch(asProducer, /Admin pages/, "producers do not see the admin group");
 assert.match(shell(admin), /<span>AI Agents<\/span><\/button>/);
-for (const label of ["Private API costs","Team access","Skill writer"]) {
+for (const label of ["Model Costs","Team access","Skill writer"]) {
   assert.match(shell(admin), new RegExp(`<span>${label}</span></button>`));
   assert.doesNotMatch(asProducer, new RegExp(label));
 }
