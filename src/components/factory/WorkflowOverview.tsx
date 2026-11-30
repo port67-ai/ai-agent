@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Play, ArrowUpRight, RefreshCw, Minus, Plus, Maximize, Film, LoaderCircle } from "lucide-react";
 import type { OverviewData, OverviewNode } from "@/lib/factory/workflow-overview";
 import { api } from "./workspace-api";
-export type WorkflowSelection={cid:string;pid:string};
+export type WorkflowSelection={cid:string;pid:string;gen?:string};
 type Destination="customers"|"projects"|"video-references"|"video-script"|"video-sheets"|"video-prompts";
 const GROUPS=["Customer account","Project","Video steps","Video generation"];
 const LABEL={complete:"Complete",review:"Needs review",idle:"Not run yet",running:"Running",failed:"Failed",blocked:"Blocked",stale:"Needs regeneration"};
