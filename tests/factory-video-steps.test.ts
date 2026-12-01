@@ -270,6 +270,37 @@ async function main() {
   assert.equal(pipeline.technicalClips["2"].videoTarget,"magi-2");
   assert.equal(pipeline.technicalClips["2"].accepted,false);
   assert.ok((await ledger("synthesis:video-project-info")).length > 0);
+  async function saveStage(stage: string, action: string, extra: Record<string, unknown> = {}) {
+    const result = await pipe(stage, action, extra);
+    const body = await result.json();
+    assert.equal(result.status, 200, JSON.stringify(body));
+    return body.plan.pipeline;
+  }
+  const callsBeforeDrafts = seen.length;
+  pipeline = await saveStage("story", "pipeline-draft", {text: "Canon: the baker opens at dawn."});
+  assert.equal(pipeline.beats, undefined);
+  assert.equal((await pipe("scene", "pipeline-draft", {text: "Wide plate"})).status, 400);
+  pipeline = await saveStage("story", "pipeline-accept", {revision: pipeline.story.revision, text: pipeline.story.text});
+  assert.equal((await pipe("scene", "pipeline-draft", {text: "Wide plate", assetIds: ["unknown"]})).status, 400);
+  pipeline = await saveStage("scene", "pipeline-draft", {text: "Wide plate"});
+  pipeline = await saveStage("scene", "pipeline-accept", {revision: pipeline.scene.revision, text: pipeline.scene.text});
+  pipeline = await saveStage("voice", "pipeline-draft", {text: "Voice reference pending"});
+  pipeline = await saveStage("voice", "pipeline-accept", {revision: pipeline.voice.revision, text: pipeline.voice.text});
+  assert.equal(seen.length, callsBeforeDrafts, "producer drafts and approvals do not call a provider");
+  override = {text: beatText};
+  pipeline = await saveStage("beats", "pipeline-generate");
+  assert.match(seen.at(-1)!.input, /the baker opens at dawn/);
+  pipeline = await saveStage("beats", "pipeline-accept", {revision: pipeline.beats.revision, text: beatText});
+  const skillEdit = await post("agent-settings/synthesis:video-magicut", {action: "prompt", body: "Use the producer’s approved cinematography."});
+  assert.equal(skillEdit.status, 200);
+  override = {text: clipText(1)};
+  pipeline = await saveStage("technical", "pipeline-generate", {clipIndex: 1, videoTarget: "magi-2"});
+  assert.match(seen.at(-1)!.instructions, /producer’s approved cinematography/);
+  assert.match(pipeline.technicalClips["1"].skillVersion, /^magicut-v1-adapter:/);
+  pipeline = await saveStage("scene", "pipeline-draft", {text: "Revised plate"});
+  assert.equal(pipeline.voice, undefined);
+  assert.equal(pipeline.beats, undefined);
+  assert.equal(pipeline.technicalClips, undefined);
   override = undefined;
   console.log("video-steps: all assertions passed");
 }

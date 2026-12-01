@@ -42,7 +42,7 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   if (request.method === "GET") return view(findPlan(await repository.read(ws), commissionId, generation));
   const action = typeof data.action === "string" ? data.action : "";
 
-  if (action === "pipeline-generate" || action === "pipeline-accept") {
+  if (action === "pipeline-generate" || action === "pipeline-accept" || action === "pipeline-draft") {
     const dossier = currentVersion(versionsOf(await repository.read(brandIntelWorkspace(cid))));
     const base = testHooks.deps || realDeps(repository);
     const deps: Deps = testHooks.deps ? base : { ...base, enabled: () => process.env.PORT67_SYNTHESIS_ENABLED === "true" };

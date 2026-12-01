@@ -33,6 +33,22 @@ async function main() {
   assert.equal(s.source, 'env', 'drafting untouched');
   assert.equal(R.synthesisSlot('insights'), 'synthesis:insights');
 
+  const claudeEnv = { ...env, PORT67_ANTHROPIC_API_KEY: 'fixture-key', PORT67_CREATIVE_CLAUDE_MODEL: 'claude-fixture' };
+  s = await R.resolveSelection(repo, 'synthesis:video-story-bible', claudeEnv);
+  assert.deepEqual([s.provider, s.model], ['anthropic', 'claude-fixture']);
+  s = await R.resolveSelection(repo, 'synthesis:video-magicut', claudeEnv);
+  assert.equal(s.model, 'claude-fixture');
+  s = await R.resolveSelection(repo, 'synthesis:strategy', claudeEnv);
+  assert.equal(s.model, 'env-synth');
+  s = await R.resolveSelection(repo, 'synthesis:video-scene-craft', env);
+  assert.equal(s.model, 'env-synth');
+  await R.setSlotRoute(repo, 'synthesis:video-technical', { provider: 'openai', model: 'shared-technical' }, 'owner', 'fixture', claudeEnv);
+  s = await R.resolveSelection(repo, 'synthesis:video-shotcaller', claudeEnv);
+  assert.deepEqual([s.model, s.source], ['shared-technical', 'inherited']);
+  await R.setSlotRoute(repo, 'synthesis:video-shotcaller', { provider: 'anthropic', model: 'claude-shotcaller' }, 'owner', 'fixture', claudeEnv);
+  s = await R.resolveSelection(repo, 'synthesis:video-shotcaller', claudeEnv);
+  assert.deepEqual([s.model, s.source], ['claude-shotcaller', 'slot']);
+
   // Admin price is used by the ledger.
   const saved = (await repo.read('factory-ai-routing')).aiRouting!;
   assert.equal(pricingFor('gemini', 'g-default', saved.pricing)?.outputPerMillion, 2.5);

@@ -29,6 +29,8 @@ export const SLOTS = [
   { id: "synthesis:video-voice-sheet", stage: "synthesis", label: "Creative: Voicesheet", hint: "Plans speaking character references and missing media." },
   { id: "synthesis:video-project-info", stage: "synthesis", label: "Video generation: project information", hint: "Consolidates the saved project, audience, creative narrative and assets." },
   { id: "synthesis:video-director-beats", stage: "synthesis", label: "Video generation: director's beat script", hint: "Creates the timed director's script from accepted project information." },
+  { id: "synthesis:video-shotcaller", stage: "synthesis", label: "Video skill: Shotcaller V2", hint: "Formats the approved technical prompt for Seedance 2.5." },
+  { id: "synthesis:video-magicut", stage: "synthesis", label: "Video skill: Magicut V1", hint: "Formats the approved technical prompt for MAGI-2." },
   { id: "synthesis:video-technical", stage: "synthesis", label: "Video generation: technical prompt", hint: "Converts accepted project information and beats into a technical prompt with selected assets." },
   { id: "synthesis:video-prompts", stage: "synthesis", label: "Video steps: video generation prompts", hint: "Writes a generation prompt for each shot from the script, sheets and references, to copy into the video model." },
   { id: "synthesis:intended-audience", stage: "synthesis", label: "Commission: intended audience", hint: "Drafts the five audience answers (Input 4) from the Brand Intelligence dossier and the project's other answers. No web search; a producer reviews and saves." },

@@ -161,20 +161,22 @@ export async function resolveSelection(repo: Repository, slotId: SlotId, env: En
     return { provider: "openai", model, key, source: own ? "slot" : "env" };
   }
   const inherited = slotId === "synthesis:planner" ? config.slots?.["scope:business"] : slotId === "synthesis:medium" ? config.slots?.["synthesis:formats"] : undefined;
+  const technicalRoute = slotId === "synthesis:video-shotcaller" || slotId === "synthesis:video-magicut"
+    ? config.slots?.["synthesis:video-technical"] : undefined;
   // Creative skills prefer Claude without changing unrelated or explicitly configured routes.
-  const creative = /^synthesis:video-(story-bible|scene-craft|voice-sheet|project-info|director-beats|technical)$/.test(slotId);
+  const creative = /^synthesis:video-(story-bible|scene-craft|voice-sheet|project-info|director-beats|technical|shotcaller|magicut)$/.test(slotId);
   const claudeModel = env.PORT67_CREATIVE_CLAUDE_MODEL?.trim() || (config.defaults?.synthesis?.provider === "anthropic" ? config.defaults.synthesis.model : undefined);
-  if (creative && !own && env[keyNames.anthropic]?.trim() && claudeModel) {
+  if (creative && !own && !technicalRoute && env[keyNames.anthropic]?.trim() && claudeModel) {
     if (!MODEL.test(claudeModel) || !claudeModel.startsWith("claude-")) throw new Error("Choose a valid Claude model for creative skills");
     return {provider:"anthropic",model:claudeModel,key:env[keyNames.anthropic]!,source:"default"};
   }
-  const route = own || config.defaults?.[slot.stage] || inherited;
+  const route = own || technicalRoute || config.defaults?.[slot.stage] || inherited;
   if (route) {
     if (!isProvider(route.provider) || !MODEL.test(route.model)) throw new Error("Saved AI model settings are invalid; review them on the AI models page");
     if (slot.stage === "research" && !info(route.provider).research) throw new Error(`${slot.label} is set to a provider without web search`);
     const key = env[keyNames[route.provider]];
     if (!key?.trim()) throw new Error(`${slot.label} uses ${info(route.provider).label}, but ${keyNames[route.provider]} is not set in Render`);
-    return { provider: route.provider, model: route.model, key, source: own ? "slot" : config.defaults?.[slot.stage] ? "default" : "inherited" };
+    return { provider: route.provider, model: route.model, key, source: own ? "slot" : technicalRoute ? "inherited" : config.defaults?.[slot.stage] ? "default" : "inherited" };
   }
   return { ...providerSelection(slot.stage, env), source: "env" };
 }
