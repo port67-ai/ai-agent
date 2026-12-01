@@ -1,8 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
 import { Bot } from "lucide-react";
-import { blockTokensIn, type AgentSlot } from "@/lib/factory/agent-prompts";
-import { blockToken, type BlockKey } from "@/lib/factory/context-blocks";
+import { placeholdersIn, type AgentSlot } from "@/lib/factory/agent-prompts";
+import { tuningBrief } from "@/lib/factory/prompt-variables";
 import { modelUse } from "@/lib/factory/curated-models";
 import { api } from "./workspace-api";
 import { ContextBlocks } from "./ContextBlocks";
@@ -23,10 +23,18 @@ export function AgentPanel({ s, busy, onRoute, onPrompt, onReset }: { s: AgentSe
   const [body, setBody] = useState(s.prompt.body);
   const [promptOpen, setPromptOpen] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
-  const blockRefs = blockTokensIn(body);
-  // Insert a block reference at the cursor (or the end if the box was never focused), then put the cursor after it.
-  function insert(key: BlockKey) {
-    const token = blockToken(key);
+  const available = s.prompt.placeholders.map((p) => p.key);
+  const used = placeholdersIn(body);
+  const unknown = used.filter((k) => !available.includes(k));
+  const [copied, setCopied] = useState(false);
+  // The brief for an LLM: every variable this step accepts, the current prompt and the fixed rules.
+  async function copyBrief() {
+    const text = tuningBrief({ label: s.label, web: s.stage === "research", body, contract: s.prompt.contract, available });
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 3000); } catch { window.prompt("Copy this brief", text); }
+  }
+  // Insert a variable at the cursor (or the end if the box was never focused), then put the cursor after it.
+  function insert(name: string) {
+    const token = `{{${name}}}`;
     const el = area.current;
     const at = el && el.selectionStart != null ? el.selectionStart : body.length;
     const to = el && el.selectionEnd != null ? el.selectionEnd : at;
@@ -45,7 +53,7 @@ export function AgentPanel({ s, busy, onRoute, onPrompt, onReset }: { s: AgentSe
         {!enabled && (s.stage === "research" ? " Live research is switched off in Render, so Generate from AI will refuse until PORT67_RESEARCH_ENABLED is true." : " AI drafting is switched off in Render, so Generate from AI will refuse until PORT67_SYNTHESIS_ENABLED is true.")}
       </p>
 
-      <ContextBlocks slot={s.slot} onInsert={insert} />
+      <ContextBlocks slot={s.slot} available={available} used={used} onInsert={insert} />
 
       <div className="f-form-grid">
         <label className="f-field">
@@ -72,9 +80,10 @@ export function AgentPanel({ s, busy, onRoute, onPrompt, onReset }: { s: AgentSe
           <p className="f-small">Filled in automatically from the customer account and this project: {s.prompt.placeholders.map((p) => <code key={p.key}>{`{{${p.key}}}`} </code>)}</p>
         )}
         <textarea ref={area} aria-label="Prompt" className="w-prompt" rows={20} value={body} onChange={(e) => setBody(e.target.value)} />
-        {blockRefs.length > 0 && <p className="f-small" role="status">This draft holds block references ({blockRefs.join(", ")}). They are not filled in at run time yet, so it cannot be saved. Copy the draft out, or remove the references to save.</p>}
+        {unknown.length > 0 && <p className="f-small" role="status">This prompt holds {unknown.map((k) => `{{${k}}}`).join(", ")}, which this step does not fill in, so it cannot be saved. Use a variable from the list above, or remove it.</p>}
         <div className="w-agent-actions">
-          <button type="button" className="f-button" disabled={busy || !body.trim() || body.trim() === s.prompt.body.trim() || blockRefs.length > 0} onClick={() => onPrompt(body)}>Save prompt</button>
+          <button type="button" className="f-button" disabled={busy || !body.trim() || body.trim() === s.prompt.body.trim() || unknown.length > 0} onClick={() => onPrompt(body)}>Save prompt</button>
+          <button type="button" className="f-button secondary" onClick={() => void copyBrief()}>{copied ? "Copied" : "Copy brief for an LLM"}</button>
           <button type="button" className="f-button secondary" disabled={busy || s.prompt.isDefault} onClick={() => { if (window.confirm("Go back to the original prompt? Your edits stay in the history.")) { setBody(s.prompt.defaultBody); onReset(); } }}>Reset to original</button>
         </div>
         <details className="w-dropdown">

@@ -1,4 +1,5 @@
 import { CREATIVE_SKILLS, MAGICUT, SHOTCALLER } from "./creative-skills";
+import { EXTRA_PLACEHOLDERS } from "./prompt-variables";
 // Prompts for the project input agents (CHG-0113). Pure and client-safe. The editable part of each prompt is the "body"; the output contract
 // (JSON fields, safety and age rules) is fixed text added after it, so an edited prompt cannot break parsing or remove safeguards.
 export type VideoSlot = "synthesis:video-references" | "synthesis:video-script" | "synthesis:video-sheets" | "synthesis:video-prompts" | "synthesis:video-project-info" | "synthesis:video-director-beats" | "synthesis:video-technical" | "synthesis:video-story-bible" | "synthesis:video-scene-craft" | "synthesis:video-voice-sheet" | "synthesis:video-shotcaller" | "synthesis:video-magicut";
@@ -12,14 +13,17 @@ export const PLACEHOLDERS: Record<AgentSlot, { key: string; label: string }[]> =
     { key: "company", label: "Company / brand" }, { key: "product", label: "Specific product, service or offer" }, { key: "website", label: "Website" },
     { key: "market", label: "Target market / geography" }, { key: "timing", label: "Campaign timing / season" }, { key: "audience", label: "Target audience, if known" },
     { key: "goal", label: "Business goal, if known" }, { key: "constraints", label: "Budget, channels or production constraints" }, { key: "product_url", label: "Product page link" },
+    ...EXTRA_PLACEHOLDERS,
   ],
   "research:commission-product": [
     { key: "company", label: "Company / brand" }, { key: "product", label: "Specific product, service or offer" }, { key: "website", label: "Website" },
     { key: "market", label: "Market / geography and currency" }, { key: "timing", label: "Campaign timing / season" }, { key: "variant", label: "Variant, package or tier" }, { key: "audience", label: "Intended audience, if known" }, { key: "product_url", label: "Product page link" },
+    ...EXTRA_PLACEHOLDERS,
   ],
   "research:commission-brand": [
     { key: "company", label: "Company / brand" }, { key: "product", label: "Specific product or service" }, { key: "product_url", label: "Product page link" }, { key: "website", label: "Company website" },
     { key: "sub_brand", label: "Sub-brand or collection" }, { key: "market", label: "Target market / geography" }, { key: "timing", label: "Campaign timing / season" }, { key: "format", label: "Proposed campaign format" },
+    ...EXTRA_PLACEHOLDERS,
   ],
   "synthesis:intended-audience": [],
   "synthesis:video-story-bible": [], "synthesis:video-scene-craft": [], "synthesis:video-voice-sheet": [],
@@ -365,15 +369,11 @@ Return only a JSON object for the schema. Keep the prose structure above, with n
 Age group rules: the input names one <target_age_group>. Write all five fields for that age group only, so the content, vocabulary, media habits, motivations and put-offs differ from the other age groups. Do not caricature a generation; use what the research and widely documented behaviour support, and mark inference as inference. Everything must be age-appropriate for that group. Never include sexual, violent, or exploitative content. For an age group that includes people under 18, the Buyers are normally parents or guardians; describe young people as Users and Influencers, do not recommend tactics that exploit their age (pressure, pester power, playing on insecurities, collecting their data), and note under what_puts_them_off where advertising-to-young-people rules or platform age limits are likely to apply. intended_commission_reach must say who within this age group the client should reach and how that differs from today's baseline audience.`,
 };
 
-export const blockTokensIn = (body: string) => [...new Set(body.match(/\{\{\s*block:[a-z0-9_.]+\s*\}\}/gi) ?? [])];
 export const placeholdersIn = (body: string) => [...new Set([...body.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]))];
 /** Check an edited prompt: not empty, not too long, and only placeholders this agent knows. */
 export function checkPrompt(slot: AgentSlot, body: unknown): string {
   if (typeof body !== "string" || !body.trim()) throw new Error("The prompt cannot be empty");
   if (body.length > MAX_PROMPT) throw new Error(`The prompt can be at most ${MAX_PROMPT.toLocaleString("en-GB")} characters`);
-  // CHG-0142: block references are a drafting aid only. Nothing resolves them yet, so saving one would send the raw text to the model.
-  const blocks = blockTokensIn(body);
-  if (blocks.length) throw new Error(`Block reference${blocks.length === 1 ? "" : "s"} cannot be saved yet: ${blocks.join(", ")}. Blocks are not filled in at run time, so the model would receive the raw text. Remove ${blocks.length === 1 ? "it" : "them"} before saving.`);
   const known = PLACEHOLDERS[slot].map((p) => p.key);
   const bad = placeholdersIn(body).filter((k) => !known.includes(k));
   if (bad.length) throw new Error(`Unknown placeholder${bad.length === 1 ? "" : "s"}: ${bad.map((k) => `{{${k}}}`).join(", ")}. ${known.length ? "Available: " + known.map((k) => `{{${k}}}`).join(", ") : "This prompt has no placeholders."}`);

@@ -90,17 +90,17 @@ export const MANIFESTS: Record<AgentSlot, Manifest> = {
   "research:commission-objective": build(
     { "acct.identity": "full", "acct.redlines": "full", "acct.purpose": "full", "proj.brief": "full", "dos.1": "digest", "dos.2": "digest", "dos.3": "digest" },
     { ...draftToday, "proj.brief": P("product, market and timing"), "proj.audience": WHO, "proj.objective": P("your \"why\" or \"success\" answer, used as the business goal") },
-    "Searches the web. Does not read the dossier today.",
+    "Searches the web. The original prompt does not use the dossier; add a dossier variable to the prompt to give it one.",
   ),
   "research:commission-product": build(
     { "acct.identity": "full", "acct.redlines": "full", "acct.purpose": "full", "proj.brief": "full", "dos.2": "full", "dos.1": "digest", "dos.3": "digest" },
     { ...draftToday, "proj.brief": P("product, market, timing and product link"), "proj.audience": WHO },
-    "Searches the web. Does not read the dossier today.",
+    "Searches the web. The original prompt does not use the dossier; add a dossier variable to the prompt to give it one.",
   ),
   "research:commission-brand": build(
     { "acct.identity": "full", "acct.redlines": "full", "acct.purpose": "full", "proj.brief": "full", "dos.4": "full", "dos.5": "full", "dos.2": "digest" },
     { ...draftToday, "proj.brief": F("product, product link, sub-brand, market, timing and format") },
-    "Searches the web. Does not read the dossier today.",
+    "Searches the web. The original prompt does not use the dossier; add a dossier variable to the prompt to give it one.",
   ),
   "synthesis:intended-audience": build(
     { "acct.identity": "full", "acct.redlines": "full", "proj.brief": "full", "proj.objective": "full", "proj.product": "full", "proj.claims": "full", "proj.brand": "full", "proj.rules": "full", "dos.3": "full", "dos.6": "full", "dos.7": "full", "dos.1": "digest", "dos.2": "digest", "dos.4": "digest", "dos.5": "digest" },
@@ -153,7 +153,5 @@ export const MANIFESTS: Record<AgentSlot, Manifest> = {
 
 export const manifestFor = (slot: string): Manifest | undefined => (MANIFESTS as Record<string, Manifest | undefined>)[slot];
 
-// The text the Insert button puts in a prompt. A drafting aid only: checkPrompt refuses to save it until blocks are resolved at run time.
-export const blockToken = (key: BlockKey) => `{{block:${key}}}`;
 export const TODAY_LABEL: Record<TodayState, string> = { full: "sent", cut: "cut", partial: "partly sent", summary: "summary only", none: "not sent" };
 export const PLAN_LABEL: Record<PlanForm, string> = { full: "full text", digest: "digest" };
