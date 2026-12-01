@@ -1,6 +1,7 @@
 "use client";
 import { downloadAssets, downloadText } from "./asset-downloads";
 import { clipRanges, parseClips } from "@/lib/factory/video-segments";
+import { CREATIVE_SKILLS } from "@/lib/factory/creative-skills";
 import { VIDEO_SKILLS, videoTargetOf } from "@/lib/factory/video-prompt-skills";
 import { ClipTechnical } from "./ClipTechnical";
 import { WorkspaceTabs } from "./WorkspaceTabs";
@@ -13,6 +14,9 @@ import { Field } from "./shared";
 
 const STAGES = [
   { id: "info", title: "Project information", button: "Generate project info", slot: "synthesis:video-project-info", description: "Consolidate brand context, commission brief, audience psychology and creative seed and assets." },
+  { id: "story", title: "Story Bible", button: "Generate Story Bible", slot: "synthesis:video-story-bible", description: "Create and approve persistent narrative canon. Mark unknown facts rather than inventing them." },
+  { id: "scene", title: "Scene Craft", button: "Generate scene plate plan", slot: "synthesis:video-scene-craft", description: "Prepare scene plate prompts and reference requirements. This stage does not render images." },
+  { id: "voice", title: "Voice Sheet", button: "Generate voice reference plan", slot: "synthesis:video-voice-sheet", description: "Prepare voice design, character intake and speaking reference steps. Audio/video rendering is external." },
   { id: "beats", title: "Director's beat script", button: "Generate director's beat script", slot: "synthesis:video-director-beats", description: "Develop timed cinematic beats from the accepted project information." },
   { id: "technical", title: "Technical generation prompt", button: "Generate technical prompt", slot: "synthesis:video-technical", description: "Select a video target and its prompting skill. Convert the accepted beats and selected references into model-ready prompts." },
 ] as const;
@@ -20,7 +24,7 @@ type Save = (action: string, data: Record<string, unknown>) => Promise<boolean>;
 function Output({ entry, busy, onAccept, allowAccept, segmentedDuration, stage }: { entry: PipelineEntry; busy: boolean; onAccept: (text: string) => void; allowAccept: boolean; segmentedDuration?:number; stage:PipelineStage }) {
   const [text, setText] = useState(entry.text);
   const [copied, setCopied] = useState(false);
-  let clips:ReturnType<typeof parseClips>=[];let clipError="";if(segmentedDuration&&stage!=="info"){try{clips=parseClips(text,segmentedDuration);}catch(e){clipError=(e as Error).message;}}
+  let clips:ReturnType<typeof parseClips>=[];let clipError="";if(segmentedDuration&&(stage==="beats"||stage==="technical")){try{clips=parseClips(text,segmentedDuration);}catch(e){clipError=(e as Error).message;}}
   return <div className="w-stack"><Field label="Generated output"><textarea rows={18} maxLength={24000} value={text} disabled={busy} onChange={e => setText(e.target.value)} /></Field><div className="w-actions"><button type="button" className="f-button" disabled={busy || !allowAccept || !text.trim() || !!clipError} onClick={() => onAccept(text)}>Save and accept</button><button type="button" className="f-button secondary" onClick={async () => { try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setCopied(false); } }}><Copy size={14} /> {copied ? "Copied" : "Copy output"}</button><button type="button" className="f-button secondary" onClick={()=>downloadText(stage+".txt",text)}>Download output</button></div>{clipError&&<p role="alert">{clipError}</p>}{clips.map(clip=><details key={clip.index} className="f-panel"><summary>Clip {clip.index} · {clip.start}–{clip.end}s</summary><pre className="whitespace-pre-wrap">{clip.text}</pre><div className="w-actions"><button type="button" className="f-button secondary" onClick={()=>void navigator.clipboard.writeText(clip.text)}>Copy clip</button><button type="button" className="f-button secondary" onClick={()=>downloadText(stage+"-"+String(clip.index).padStart(2,"0")+".txt",clip.text)}>Download clip</button></div></details>)}<p className="f-small">{entry.model} · {entry.accepted ? "Accepted" : "Draft — review before proceeding"} · {text.length.toLocaleString()} characters</p></div>;
 }
 export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSave }: { plan: VideoPlan | null; cid: string; images: LibraryImage[]; busy: boolean; onSave: Save; onClipSave:(payload:Record<string,unknown>)=>Promise<VideoPlan|undefined> }) {
@@ -39,12 +43,15 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
   const targetChanged = !!p?.technical && (p.technical.videoTarget !== videoTarget || p.technical.skillVersion !== VIDEO_SKILLS[videoTarget].version);
   const settingsChanged = !!p && (p.duration !== duration || p.aspectRatio !== aspectRatio || !!p.segmented!==segmented);
   const ready = !!plan?.script;
+  const creativeStarted=!!(p?.story||p?.scene||p?.voice);
+  const creativeComplete=!!(p?.story?.accepted&&p.scene?.accepted&&p.voice?.accepted);
   async function generate(stage: PipelineStage) {
+    if(!window.confirm("Generate or regenerate this stage? AI drafting may incur costs. Upstream changes invalidate downstream drafts."))return;
     setRunning(stage);
     try { await onSave("pipeline-generate", { stage, duration, aspectRatio, segmented, assetIds: selection, videoTarget }); } finally { setRunning(null); }
   }
   async function accept(stage: PipelineStage, entry: PipelineEntry, text: string) {
-    if (await onSave("pipeline-accept", { stage, revision: entry.revision, text, assetIds: selection, videoTarget })) setOpen(stage === "info" ? "beats" : "technical");
+    if (await onSave("pipeline-accept", { stage, revision: entry.revision, text, assetIds: selection, videoTarget })) setOpen(stage === "info" ? "story" : stage==="story"?"scene":stage==="scene"?"voice":stage==="voice"?"beats":"technical");
   }
   const validDuration=Number.isInteger(duration)&&duration>=3&&duration<=120&&(!segmented||(duration>=5&&duration%5===0));
   async function pack(production:boolean){setDownloading(true);setDownloadError("");try{const chosen=selection.map(id=>images.find(i=>i.id===id)!).filter(Boolean);const extras:{name:string;text:string}[]=[];if(production&&p?.technical?.accepted&&p.beats?.accepted){for(const stage of ["beats","technical"] as const){const text=p[stage]!.text;extras.push({name:stage+"/master.txt",text});if(p.segmented)for(const clip of parseClips(text,p.duration))extras.push({name:stage+"/clip-"+String(clip.index).padStart(2,"0")+".txt",text:clip.text});}}await downloadAssets(cid,chosen,production?"video-production":"selected-references",extras,true);}catch(e){setDownloadError((e as Error).message);}finally{setDownloading(false);}}
@@ -58,12 +65,12 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
       const clipStage=s.id==="technical"&&!!p?.segmented;
       const complete=clipStage?clipTotal>0&&clipAccepted===clipTotal:!!entry?.accepted;
       const status=clipStage?`${clipEntries.length}/${clipTotal} drafted · ${clipAccepted} accepted`:entry?.accepted?"Accepted":entry?"Draft":"Not started";
-      const unlocked = ready && (s.id === "info" || (!!p?.info?.accepted && !settingsChanged && (s.id !== "technical" || !!p?.beats?.accepted)));
+      const unlocked = ready && (s.id === "info" || (!!p?.info?.accepted && !settingsChanged && (s.id==="story" || (s.id==="scene"&&!!p.story?.accepted) || (s.id==="voice"&&!!p.scene?.accepted&&!!p.story?.accepted) || (s.id==="beats"&&(!creativeStarted||creativeComplete)) || (s.id==="technical"&&!!p.beats?.accepted&&(!creativeStarted||creativeComplete)))));
       return {id:s.id,label:s.title,description:!unlocked?"Locked":status,icon:!unlocked?<Lock size={17}/>:complete?<CheckCircle2 size={17}/>:undefined,content:<section key={s.id} className="f-panel w-pipeline-stage">
-        {i < 2 && <p className="f-small w-pipeline-section">{i === 0 ? "Step 1 · Project information" : "Step 2 · Prompt pipeline"}</p>}
+        {i===0 && <p className="f-small w-pipeline-section">Project information</p>}
         <button type="button" className="w-pipeline-heading" aria-expanded={open === s.id} disabled={!unlocked || busy} onClick={() => setOpen(s.id)}><span><span className="f-small">Stage {i+1}</span><strong>{s.title}</strong></span><span className="w-pipeline-status">{!unlocked ? <><Lock size={16}/> Locked</> : complete ? <><CheckCircle2 size={16}/> {status}</> : status}<ChevronDown size={18}/></span></button>
         {!unlocked&&<p className="f-callout">Complete and accept the preceding stage before continuing.</p>}{unlocked && <div className="w-stack w-pipeline-body">
-          <p className="f-small">{s.description}</p>{!clipStage&&<AgentPopout slot={s.slot}/>}
+          <p className="f-small">{s.description}</p>{(s.id==="story"||s.id==="scene"||s.id==="voice")&&<p className="f-small">Skill: {CREATIVE_SKILLS[s.id].name} · {CREATIVE_SKILLS[s.id].version}</p>}{s.id==="beats"&&!creativeStarted&&<p className="f-callout">Legacy workflow: creative plans not started. Use Story Bible to adopt the new workflow; starting it invalidates downstream drafts.</p>}{!clipStage&&<AgentPopout slot={s.slot}/>} 
           {s.id === "info" && <><label><input type="checkbox" checked={segmented} disabled={busy} onChange={e=>setSegmented(e.target.checked)}/> Generate in five-second clips</label>{segmented&&validDuration&&<p>{clipRanges(duration).map(r=>r.start+"–"+r.end+"s").join(" · ")}</p>}{segmented&&!validDuration&&<p role="alert">Choose a duration divisible by five.</p>}<div className="w-pickers"><Field label="Target duration (seconds)"><input type="number" min={3} max={120} step={1} value={duration} disabled={busy} onChange={e => setDuration(Number(e.target.value))}/></Field><Field label="Aspect ratio"><select value={aspectRatio} disabled={busy} onChange={e => setAspectRatio(e.target.value)}>{["16:9","9:16","1:1","4:5","2.35:1"].map(r => <option key={r}>{r}</option>)}</select></Field></div></>}
           {s.id === "technical" && p?.segmented && p.beats?.accepted && <ClipTechnical key={p.beats.revision} pipeline={p} cid={cid} images={images} busy={busy} onSave={onClipSave}/>}
           {clipStage&&<AgentPopout slot={s.slot}/>}
