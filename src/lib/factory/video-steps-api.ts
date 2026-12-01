@@ -12,7 +12,8 @@ import { STEP_SLOT, instructionText, narrativeBrief, templateDef, type VideoStep
 import { addChat, addReference, acceptReference, acceptSheet, addSheet, findPlan, planFor, removeReference, removeSheet, savePrompts, saveScript, storeParsed, updateReference, updateSheet } from "./video-steps-commands";
 import { runVideoStep, videoWorkspace } from "./video-steps-run";
 import { imagesOf } from "./video-images";
-import { handlePipeline } from "./video-pipeline";
+import { renderVoiceReference } from "./video";
+import { handlePipeline, pipelineIsCurrent } from "./video-pipeline";
 
 // Video steps routes (CHG-0115). Producers and admins only. A plan belongs to one project and one age group, and the age group must have
 // been saved and selected for direction on the project first.
@@ -21,6 +22,26 @@ import { handlePipeline } from "./video-pipeline";
 //        sheet-add | sheet-update | sheet-remove | sheet-accept | prompts-save | generate {step, instruction?, template?}}
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 export const isVideoRoute = (path: string[]) => path[0] === "video";
+export const isVoiceReferenceUpload = (request: Request, path: string[]) =>
+  request.method === "POST" && isVideoRoute(path) && path.length === 5 && path[4] === "voice-reference";
+
+async function voiceBytes(request: Request): Promise<Buffer> {
+  const max = 24 * 1024 * 1024;
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("Choose a WAV recording");
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) return Buffer.concat(parts, length);
+    length += value.length;
+    if (length > max) {
+      await reader.cancel();
+      throw new Error("Voice recordings must be under 24 MB");
+    }
+    parts.push(value);
+  }
+}
 /** Test seam only: replaces the model call. Never set in production code. */
 export const testHooks: { deps?: Deps } = {};
 const STEPS: VideoStep[] = ["references", "script", "sheets", "prompts"];
@@ -29,7 +50,8 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   if (a.role !== "operator") return json({ error: "Forbidden: producer or admin access required" }, 403);
   if (a.demo) return json({ error: "Video steps are not available in the synthetic demo" }, 403);
   const [, cid, commissionId, gen] = path;
-  if (path.length !== 4 || !CUSTOMER_ID.test(cid)) return json({ error: "Not found" }, 404);
+  const voiceUpload = isVoiceReferenceUpload(request, path);
+  if ((path.length !== 4 && !voiceUpload) || !CUSTOMER_ID.test(cid)) return json({ error: "Not found" }, 404);
   const actor = a.subject;
   const customer = findCustomer(await repository.read(CUSTOMERS_WORKSPACE), cid);
   const commission = findCommission(await repository.read(`factory-commissions-${cid}`), commissionId);
@@ -38,6 +60,21 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   if (!commission.audience?.[generation] || !(commission.directionGenerations || []).includes(generation)) throw new Error(`Select ${label} for direction on the project first. Video steps start from a saved, selected age group.`);
   const ws = videoWorkspace(cid);
   const view = (p: ReturnType<typeof findPlan>) => json({ plan: p || null, commission: { id: commission.id, name: commission.name }, customer: { id: customer.id, name: customer.name }, generation, label });
+
+  if (voiceUpload) {
+    if (new URL(request.url).searchParams.get("rights") !== "confirmed") throw new Error("Confirm you have permission to use this recording");
+    const db = await repository.read(ws);
+    const plan = findPlan(db, commissionId, generation);
+    const dossier = currentVersion(versionsOf(await repository.read(brandIntelWorkspace(cid))));
+    if (!plan?.pipeline?.voice?.accepted || !pipelineIsCurrent({customer, commission, generation, dossier}, plan, imagesOf(db, commissionId), styleOf(db, commissionId))) {
+      throw new Error("Approve the current Voice Sheet before packaging a voice reference");
+    }
+    const {video, seconds} = await renderVoiceReference(await voiceBytes(request));
+    return new Response(new Uint8Array(video), {headers: {
+      "content-type": "video/mp4", "content-disposition": 'attachment; filename="voice-reference-' + seconds + 's.mp4"',
+      "cache-control": "private, no-store", "x-content-type-options": "nosniff",
+    }});
+  }
 
   if (request.method === "GET") return view(findPlan(await repository.read(ws), commissionId, generation));
   const action = typeof data.action === "string" ? data.action : "";

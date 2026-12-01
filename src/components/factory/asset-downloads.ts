@@ -4,7 +4,7 @@ export const assetUrl = (cid:string,i:LibraryImage) => "/api/factory/video-image
 const safe = (s:string) => s.replace(/[^a-zA-Z0-9_.-]+/g,"-").replace(/^\.+/,"").slice(0,100)||"asset";
 export const assetFilename = (i:LibraryImage) => safe(i.name)+"."+(i.mime==="image/jpeg"?"jpg":i.mime.split("/")[1]);
 export function downloadText(name:string,text:string) { saveBlob(name,new Blob([text],{type:"text/plain;charset=utf-8"})); }
-function saveBlob(name:string,blob:Blob) { const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000); }
+export function saveBlob(name:string,blob:Blob) { const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000); }
 type FileEntry={name:string;data:Uint8Array};
 const crc32=(bytes:Uint8Array)=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
 // ZIP store method: preserve original bytes, no dependency or server-side file exposure.

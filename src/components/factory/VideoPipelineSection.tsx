@@ -1,5 +1,5 @@
 "use client";
-import { downloadAssets, downloadText } from "./asset-downloads";
+import { downloadAssets, downloadText, saveBlob } from "./asset-downloads";
 import { clipRanges, parseClips } from "@/lib/factory/video-segments";
 import { CREATIVE_SKILLS, TECHNICAL_SKILL_SLOTS } from "@/lib/factory/creative-skills";
 import { VIDEO_SKILLS, videoTargetOf } from "@/lib/factory/video-prompt-skills";
@@ -16,7 +16,7 @@ const STAGES = [
   { id: "info", title: "Project information", button: "Generate project info", slot: "synthesis:video-project-info", description: "Consolidate brand context, commission brief, audience psychology and creative seed and assets." },
   { id: "story", title: "Story Bible", button: "Generate Story Bible", slot: "synthesis:video-story-bible", description: "Create and approve persistent narrative canon. Mark unknown facts rather than inventing them." },
   { id: "scene", title: "Scene Craft", button: "Generate scene plate plan", slot: "synthesis:video-scene-craft", description: "Prepare scene plate prompts and reference requirements. This stage does not render images." },
-  { id: "voice", title: "Voice Sheet", button: "Generate voice reference plan", slot: "synthesis:video-voice-sheet", description: "Prepare voice design, character intake and speaking reference steps. Audio/video rendering is external." },
+  { id: "voice", title: "Voice Sheet", button: "Generate voice reference plan", slot: "synthesis:video-voice-sheet", description: "Prepare voice design, character intake and speaking reference steps. Package a rights-cleared recording for the external video tool." },
   { id: "beats", title: "Director's beat script", button: "Generate director's beat script", slot: "synthesis:video-director-beats", description: "Develop timed cinematic beats from the accepted project information." },
   { id: "technical", title: "Technical generation prompt", button: "Generate technical prompt", slot: "synthesis:video-technical", description: "Select a video target and its prompting skill. Convert the accepted beats and selected references into model-ready prompts." },
 ] as const;
@@ -51,6 +51,41 @@ function CreativeDraft({ entry, images, busy, onDraft, onGenerate }: {
       <button type="button" className="f-button" disabled={busy} onClick={() => onGenerate(ids)}>Draft with AI</button>
     </div>
   </div>;
+}
+function VoiceReference({cid, plan}: {cid: string; plan: VideoPlan}) {
+  const [recording, setRecording] = useState<File>();
+  const [rights, setRights] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState("");
+  async function download() {
+    if (!recording || !rights) return;
+    setWorking(true);
+    setMessage("");
+    try {
+      const path = [cid, plan.commissionId, plan.generation].map(encodeURIComponent).join("/");
+      const response = await fetch("/api/factory/video/" + path + "/voice-reference?rights=confirmed", {
+        method: "POST", body: recording, headers: {"content-type": "audio/wav"}, cache: "no-store",
+      });
+      if (!response.ok) throw new Error((await response.json()).error || "Voice packaging failed");
+      const filename = /filename="(voice-reference-\d+s\.mp4)"/.exec(response.headers.get("content-disposition") || "")?.[1];
+      saveBlob(filename || "voice-reference.mp4", await response.blob());
+      setMessage("Voice reference download requested.");
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setWorking(false);
+    }
+  }
+  return <fieldset className="w-stack" disabled={working}>
+    <legend>Package a recorded voice reference</legend>
+    <Field label="16-bit PCM WAV recording"><input type="file" accept=".wav,audio/wav"
+      onChange={event => setRecording(event.target.files?.[0])}/></Field>
+    <label><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)}/>
+      I have permission to use this recording.</label>
+    <button type="button" className="f-button" disabled={!recording || !rights || working}
+      onClick={() => void download()}>{working ? "Packaging…" : "Download 720p voice reference"}</button>
+    {message && <p role="status">{message}</p>}
+  </fieldset>;
 }
 export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSave }: { plan: VideoPlan | null; cid: string; images: LibraryImage[]; busy: boolean; onSave: Save; onClipSave:(payload:Record<string,unknown>)=>Promise<VideoPlan|undefined> }) {
   const p = plan?.pipeline;
@@ -124,6 +159,7 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
               onClick={() => void exportCreative(s.id, entry)}>Download approved plan and references ZIP</button>
             {downloadError && <p role="alert">{downloadError}</p>}
           </>}
+          {s.id === "voice" && entry?.accepted && plan && <VoiceReference key={entry.revision} cid={cid} plan={plan}/>}
           {clipStage && <AgentPopout slot={s.slot}/>}
           {s.id === "technical" && !clipStage && <AgentPopout key={videoTarget} slot={TECHNICAL_SKILL_SLOTS[videoTarget]}/>}
           {s.id === "technical" && !p?.segmented && <div className="w-stack"><fieldset className="w-stack"><legend>Select target video model</legend><label><input type="radio" name="video-target" checked={videoTarget==="seedance-2.5"} disabled={busy} onChange={()=>setVideoTarget("seedance-2.5")}/> Seedance 2.5 — Shotcaller V2</label><label><input type="radio" name="video-target" checked={videoTarget==="magi-2"} disabled={busy} onChange={()=>setVideoTarget("magi-2")}/> MAGI-2 — Magicut V1</label></fieldset>{targetChanged && <p className="f-callout">Video target changed. Regenerate before accepting.</p>}<h4>Select project assets</h4><p className="f-small">Select all relevant references. Only selected references may appear in the technical prompt. Attach the actual files separately in the video tool.</p>{images.length === 0 && <p className="f-small">No project images uploaded yet. You can generate without image references.</p>}<div className="w-pipeline-assets">{images.map(i => <label className="w-pipeline-asset" key={i.id}><input type="checkbox" checked={selection.includes(i.id)} disabled={busy} onChange={e => setAssetIds(old => e.target.checked ? [...old,i.id] : old.filter(id => id !== i.id))}/>{/* eslint-disable-next-line @next/next/no-img-element */}<img loading="lazy" src={`/api/factory/video-images/${cid}/${i.commissionId}/file/${i.id}`} alt={i.title || i.name}/><span><strong>{i.title || i.name}</strong><small>{i.category || "Uncategorised"} · @{i.name}{selection.includes(i.id) ? " → @Image"+(selection.indexOf(i.id)+1) : ""}</small></span></label>)}</div><div className="w-actions"><button type="button" className="f-button secondary" disabled={downloading||!selection.length} onClick={()=>void pack(false)}>Download selected references ZIP</button><button type="button" className="f-button secondary" disabled={downloading||!p?.technical?.accepted||!p.beats?.accepted||selectedChanged||targetChanged||settingsChanged} onClick={()=>void pack(true)}>Download production package ZIP</button></div>{downloadError&&<p role="alert">{downloadError}</p>}{selectedChanged && entry && <p className="f-callout">Asset selection changed. Regenerate before accepting.</p>}</div>}
