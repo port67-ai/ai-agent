@@ -61,8 +61,9 @@ export async function renderVideo(p: Project, s: Strategy, run: Runner = runFile
   if (!VIDEO_SIZES.includes(size)) throw new Error("Unsupported video size");
   if (rendering) throw new Error("Another video is rendering; try again in a minute");
   rendering = true;
-  const dir = await mkdtemp(join(tmpdir(), "port67-video-"));
+  let dir: string | undefined;
   try {
+    dir = await mkdtemp(join(tmpdir(), "port67-video-"));
     const frames: string[] = [];
     for (const [i, scene] of videoScenes(p, s).entries()) {
       const file = join(dir, `scene${i}.png`);
@@ -76,6 +77,60 @@ export async function renderVideo(p: Project, s: Strategy, run: Runner = runFile
     return bytes;
   } finally {
     rendering = false;
-    await rm(dir, { recursive: true, force: true });
+    if (dir) await rm(dir, { recursive: true, force: true });
   }
+}
+
+/** Package a rights-confirmed WAV voice recording as a black-frame 720p reference. */
+export async function renderVoiceReference(bytes: Buffer): Promise<{ video: Buffer; seconds: number }> {
+  const seconds = Math.ceil(pcmWavDuration(bytes));
+  if (seconds < 2 || seconds > 120) throw new Error("Choose a voice recording longer than one second and no longer than 120 seconds");
+  if (rendering) throw new Error("Another video is rendering; try again in a minute");
+  rendering = true;
+  let dir: string | undefined;
+  try {
+    dir = await mkdtemp(join(tmpdir(), "port67-voice-"));
+    const input = join(dir, "voice.wav"), output = join(dir, "voice.mp4");
+    await writeFile(input, bytes, {mode: 0o600});
+    await runFile(await ffmpegPath(), [
+      "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=1280x720:r=25",
+      "-protocol_whitelist", "file", "-f", "wav", "-i", input, "-map", "0:v:0", "-map", "1:a:0",
+      "-af", "aresample=48000,apad,atrim=duration=" + seconds, "-t", String(seconds), "-c:v", "libx264", "-preset", "veryfast",
+      "-threads", "1", "-pix_fmt", "yuv420p", "-c:a", "aac", "-use_editlist", "1", "-movflags", "+faststart", output,
+    ]);
+    return { video: await readFile(output), seconds };
+  } finally {
+    rendering = false;
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function pcmWavDuration(bytes: Buffer): number {
+  const invalid = "Choose an uncompressed 16-bit PCM WAV recording";
+  if (bytes.length < 44 || bytes.toString("ascii", 0, 4) !== "RIFF" ||
+      bytes.toString("ascii", 8, 12) !== "WAVE" || bytes.readUInt32LE(4) + 8 !== bytes.length) throw new Error(invalid);
+  let byteRate = 0;
+  let alignment = 0;
+  let audioBytes = 0;
+  for (let offset = 12; offset + 8 <= bytes.length;) {
+    const type = bytes.toString("ascii", offset, offset + 4);
+    const size = bytes.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    offset = start + size + size % 2;
+    if (offset > bytes.length) throw new Error(invalid);
+    if (type === "fmt ") {
+      if (byteRate || size < 16 || bytes.readUInt16LE(start) !== 1 || bytes.readUInt16LE(start + 14) !== 16) throw new Error(invalid);
+      const channels = bytes.readUInt16LE(start + 2);
+      const rate = bytes.readUInt32LE(start + 4);
+      alignment = channels * 2;
+      byteRate = alignment * rate;
+      if (channels < 1 || channels > 2 || rate < 8000 || rate > 48000 ||
+          bytes.readUInt32LE(start + 8) !== byteRate || bytes.readUInt16LE(start + 12) !== alignment) throw new Error(invalid);
+    } else if (type === "data") {
+      if (!byteRate || audioBytes || !size || size % alignment) throw new Error(invalid);
+      audioBytes = size;
+    }
+  }
+  if (!audioBytes) throw new Error(invalid);
+  return audioBytes / byteRate;
 }

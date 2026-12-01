@@ -514,3 +514,12 @@ Restore selected clip in browser session and saved model, attachments and draft;
 
 ### Sheet-only branding — video prompting skills
 Seedance and MAGI compatibility profiles updated to v2-brand, with a fixed branding guard appended to all three pipeline generation stages. Approved branding style sheets are the sole visual authority; no inferred or invented logos, brand typography, palettes, packaging or end cards. Use selected original sheet attachments and exact model-specific aliases; missing or unclear artwork must be flagged, and unreliable reproduction reserved for original-artwork compositing. Generic no-logo and camera/grade defaults are conditional. Existing accepted drafts are retained; new technical acceptance requires current skill version. Prompt-level guard only: no pixel-level verification or automatic image analysis added. CI and real-project acceptance pending.
+
+### Creative production skills (development only)
+Shotcaller V2 and Magicut V1 adapters select Seedance 2.5 and MAGI-2 respectively; legacy MAGI-3 identifiers normalize to MAGI-2. Story Bible, Scenecraft and Voicesheet planning instructions are connected to existing information and beat approval stages. These are prompt adapters, not complete independent asset generation workflows. Claude routing, dedicated approved canon and media workflows, registry editing and live acceptance remain outstanding. Existing production deployment unchanged. Draft PR and CI required before merge.
+
+CHG-0139 (FAC-VWS-025/026/029/030) implements versioned technical skill editing, fixture-tested Claude routing precedence, producer-authored canon and approved scene/voice plan exports with private project images on PR #104. Dedicated audio/video asset intake, media rendering and real-project production acceptance remain open.
+
+CHG-0140 (FAC-VWS-029/030) adds local black-frame voice reference packaging behind current Voice Sheet approval and rights confirmation. External paired-reference rendering and project-specific acceptance are pending.
+
+CHG-0141 (FAC-VWS-029/030) implements private persistence and reload for approved WAV and MP4 reference pairs. External paired-reference rendering remains pending real-project acceptance.

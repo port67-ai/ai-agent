@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { BRAND_CONTINUITY_RULES, VIDEO_SKILLS } from "../src/lib/factory/video-prompt-skills";
 import { matchBeatAssets } from "../src/lib/factory/video-images";
+import { mediaInfo } from "../src/lib/factory/studio-media";
 import { clipRanges, clipHeader, parseClips } from "../src/lib/factory/video-segments";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -241,10 +242,10 @@ async function main() {
   pipeline = (await (await pipe("technical", "pipeline-accept", { revision: pipeline.technical.revision, text: pipeline.technical.text })).json()).plan.pipeline;
   assert.equal(pipeline.technical.accepted, true);
   assert.equal(pipeline.technical.videoTarget, "seedance-2.5");
-  assert.equal((await pipe("technical", "pipeline-accept", { revision: pipeline.technical.revision, text: pipeline.technical.text, videoTarget: "magi-3" })).status, 400);
+  assert.equal((await pipe("technical", "pipeline-accept", { revision: pipeline.technical.revision, text: pipeline.technical.text, videoTarget: "magi-2" })).status, 400);
   override = { text: "Concise timed shots. Audio: natural sound." };
-  pipeline = (await (await pipe("technical", "pipeline-generate", { videoTarget: "magi-3" })).json()).plan.pipeline;
-  assert.equal(pipeline.technical.skillVersion, "magi-2-lite-compat-v2-brand");
+  pipeline = (await (await pipe("technical", "pipeline-generate", { videoTarget: "magi-2" })).json()).plan.pipeline;
+  assert.equal(pipeline.technical.skillVersion, "magicut-v1-adapter");
   pipeline = (await (await pipe("info", "pipeline-accept", { revision: pipeline.info.revision, text: info + "\nEdited" })).json()).plan.pipeline;
   assert.equal(pipeline.beats, undefined); assert.equal(pipeline.technical, undefined);
   // Segmented generation preserves independent clip outputs and rejects invalid selections.
@@ -265,11 +266,91 @@ async function main() {
   assert.equal(pipeline.technicalClips["1"].accepted,true);
   assert.equal((await pipe("technical","pipeline-generate",{clipIndex:2})).status,400,"wrong clip header");
   override={text:clipText(2)};
-  pipeline=(await (await pipe("technical","pipeline-generate",{clipIndex:2,videoTarget:"magi-3"})).json()).plan.pipeline;
+  pipeline=(await (await pipe("technical","pipeline-generate",{clipIndex:2,videoTarget:"magi-2"})).json()).plan.pipeline;
   assert.equal(pipeline.technicalClips["1"].accepted,true);
-  assert.equal(pipeline.technicalClips["2"].videoTarget,"magi-3");
+  assert.equal(pipeline.technicalClips["2"].videoTarget,"magi-2");
   assert.equal(pipeline.technicalClips["2"].accepted,false);
   assert.ok((await ledger("synthesis:video-project-info")).length > 0);
+  async function saveStage(stage: string, action: string, extra: Record<string, unknown> = {}) {
+    const result = await pipe(stage, action, extra);
+    const body = await result.json();
+    assert.equal(result.status, 200, JSON.stringify(body));
+    return body.plan.pipeline;
+  }
+  const wav = Buffer.alloc(44 + 24000);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(24000, 40);
+  function packageVoice(rights: boolean, payload = wav) {
+    const path = base + "/gen_y/voice-reference";
+    return handleFactory(new Request("http://localhost:3000/api/factory/" + path + (rights ? "?rights=confirmed" : ""), {
+      method: "POST", headers: {origin: "http://localhost:3000", cookie, "content-type": "audio/wav"}, body: new Uint8Array(payload),
+    }), path.split("/"));
+  }
+  assert.equal((await packageVoice(true)).status, 400, "requires approved voice sheet");
+  const callsBeforeDrafts = seen.length;
+  pipeline = await saveStage("story", "pipeline-draft", {text: "Canon: the baker opens at dawn."});
+  assert.equal(pipeline.beats, undefined);
+  assert.equal((await pipe("scene", "pipeline-draft", {text: "Wide plate"})).status, 400);
+  pipeline = await saveStage("story", "pipeline-accept", {revision: pipeline.story.revision, text: pipeline.story.text});
+  assert.equal((await pipe("scene", "pipeline-draft", {text: "Wide plate", assetIds: ["unknown"]})).status, 400);
+  pipeline = await saveStage("scene", "pipeline-draft", {text: "Wide plate"});
+  pipeline = await saveStage("scene", "pipeline-accept", {revision: pipeline.scene.revision, text: pipeline.scene.text});
+  pipeline = await saveStage("voice", "pipeline-draft", {text: "Voice reference pending"});
+  pipeline = await saveStage("voice", "pipeline-accept", {revision: pipeline.voice.revision, text: pipeline.voice.text});
+  assert.equal((await packageVoice(false)).status, 400, "requires recording rights");
+  assert.equal((await packageVoice(true, Buffer.from("not wav"))).status, 400);
+  const referencePath = base + "/gen_y/voice-reference";
+  assert.equal((await get(referencePath)).status, 404);
+  const voice = await packageVoice(true);
+  assert.equal(voice.status, 200);
+  assert.equal(voice.headers.get("content-disposition"), 'attachment; filename="voice-reference-2s.mp4"');
+  const packagedBytes = Buffer.from(await voice.arrayBuffer());
+  const packaged = mediaInfo(packagedBytes, "video/mp4");
+  const reopened = await get(referencePath);
+  assert.equal(reopened.status, 200);
+  assert.deepEqual(Buffer.from(await reopened.arrayBuffer()), packagedBytes);
+  const audio = await handleFactory(new Request("http://localhost:3000/api/factory/" + referencePath + "?format=wav", {headers: {cookie}}), referencePath.split("/"));
+  assert.equal(audio.headers.get("content-type"), "audio/wav");
+  assert.deepEqual(Buffer.from(await audio.arrayBuffer()), wav);
+  const savedPlan = (await (await get(base + "/gen_y")).json()).plan;
+  assert.equal(savedPlan.voiceReference.revision, savedPlan.pipeline.voice.revision);
+  const anonymous = await handleFactory(new Request("http://localhost:3000/api/factory/" + referencePath), referencePath.split("/"));
+  assert.equal(anonymous.status, 401);
+  assert.equal((await packageVoice(true)).status, 200);
+  const replaced = (await (await get(base + "/gen_y")).json()).plan.voiceReference;
+  assert.notEqual(replaced.id, savedPlan.voiceReference.id);
+  for (const ext of ["wav", "mp4"]) {
+    await assert.rejects(stat(join(directory, "live", "voice-references", cid, id, savedPlan.voiceReference.id + "." + ext)), {code: "ENOENT"});
+  }
+  assert.deepEqual([packaged?.width, packaged?.height], [1280, 720]);
+  // The movie header can count AAC priming even when the playback edit list trims it.
+  assert.ok(Math.abs((packaged?.seconds ?? 0) - 2) <= 0.03);
+  assert.equal(seen.length, callsBeforeDrafts, "producer drafts and approvals do not call a provider");
+  override = {text: beatText};
+  pipeline = await saveStage("beats", "pipeline-generate");
+  assert.match(seen.at(-1)!.input, /the baker opens at dawn/);
+  pipeline = await saveStage("beats", "pipeline-accept", {revision: pipeline.beats.revision, text: beatText});
+  const skillEdit = await post("agent-settings/synthesis:video-magicut", {action: "prompt", body: "Use the producer’s approved cinematography."});
+  assert.equal(skillEdit.status, 200);
+  override = {text: clipText(1)};
+  pipeline = await saveStage("technical", "pipeline-generate", {clipIndex: 1, videoTarget: "magi-2"});
+  assert.match(seen.at(-1)!.instructions, /producer’s approved cinematography/);
+  assert.match(pipeline.technicalClips["1"].skillVersion, /^magicut-v1-adapter:/);
+  pipeline = await saveStage("scene", "pipeline-draft", {text: "Revised plate"});
+  assert.equal(pipeline.voice, undefined);
+  assert.equal((await get(referencePath)).status, 404);
+  assert.equal(pipeline.beats, undefined);
+  assert.equal(pipeline.technicalClips, undefined);
   override = undefined;
   console.log("video-steps: all assertions passed");
 }
@@ -297,6 +378,6 @@ assert.match(BRAND_CONTINUITY_RULES,/sole visual authority for branding/);
 assert.match(BRAND_CONTINUITY_RULES,/Do not infer branding from company names/);
 assert.match(BRAND_CONTINUITY_RULES,/do not generate substitute branding/);
 assert.match(BRAND_CONTINUITY_RULES,/compositing the original artwork/);
-assert.match(VIDEO_SKILLS["seedance-2.5"].instructions,/preserve approved static shots/);
-assert.match(VIDEO_SKILLS["magi-3"].instructions,/evidenced in the approved branding sheets/);
-assert.doesNotMatch(VIDEO_SKILLS["magi-3"].instructions,/No text, no subtitles, no logos/);
+assert.match(VIDEO_SKILLS["seedance-2.5"].instructions,/GEOMETRY MAP/);
+assert.match(VIDEO_SKILLS["magi-2"].instructions,/sole visual authority for branding/);
+assert.doesNotMatch(VIDEO_SKILLS["magi-2"].instructions,/No text, no subtitles, no logos/);

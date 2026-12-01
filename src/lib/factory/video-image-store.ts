@@ -6,7 +6,11 @@ import { IMAGE_EXT } from "./video-images";
 // Project library images live outside the workspace document, in the same private arrangement as brand purpose files:
 // Firebase Storage in production, a private local folder otherwise. Read back only through the authorised producer route.
 const KEY = /^video-images\/cust_[a-f0-9]{32}\/comm_[a-f0-9]{32}\/[a-f0-9-]{36}\.(png|jpg|webp)$/;
-const checked = (key: string) => { if (!KEY.test(key)) throw new Error("Invalid file key"); return key; };
+const VOICE_KEY = /^voice-references\/cust_[a-f0-9]{32}\/comm_[a-f0-9]{32}\/[a-f0-9-]{36}\.(wav|mp4)$/;
+export function voiceReferenceKey(customerId: string, commissionId: string, id: string, extension: "wav" | "mp4") {
+  return checked(`voice-references/${customerId}/${commissionId}/${id}.${extension}`);
+}
+const checked = (key: string) => { if (!KEY.test(key) && !VOICE_KEY.test(key)) throw new Error("Invalid file key"); return key; };
 export function imageKey(customerId: string, commissionId: string, id: string, mime: string) {
   const ext = IMAGE_EXT[mime];
   if (!ext) throw new Error("Unsupported file type");

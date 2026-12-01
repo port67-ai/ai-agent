@@ -541,11 +541,14 @@ export type VideoImageKind = "Person" | "Product" | "Location" | "Prop" | "Scene
 export type VideoImage = { title?: string; category?: VideoImageKind; id: string; commissionId: string; name: string; description: string; mime: "image/png" | "image/jpeg" | "image/webp"; bytes: number; storageKey: string; uploadedAt: string; uploadedBy: string };
 export type VideoSheet = { id: string; kind: "person" | "product" | "location" | "prop"; name: string; description: string; details: string; source: "producer" | "ai"; accepted: boolean; addedBy: string; addedAt: string };
 export type VideoPrompts = { overall: string; shots: { shot: number; prompt: string; negative: string; seconds?: number; visual?: string; line?: string; onScreen?: string }[]; generatedAt: string; by: string; model: string; edited?: boolean };
-export type PipelineStage = "info" | "beats" | "technical";
-export type VideoTarget = "seedance-2.5" | "magi-3";
-export type PipelineEntry = { videoTarget?: VideoTarget; skillVersion?: string; text: string; accepted: boolean; revision: string; generatedAt: string; by: string; model: string; assetIds?: string[]; assetNames?: string[] };
-export type VideoPipeline = { segmented?: boolean; duration: number; aspectRatio: string; sourceKey: string; info?: PipelineEntry; beats?: PipelineEntry; technical?: PipelineEntry; technicalClips?: Record<string, PipelineEntry> };
+export type CreativeStage = "story" | "scene" | "voice";
+export type PipelineStage = "info" | CreativeStage | "beats" | "technical";
+export type VideoTarget = "seedance-2.5" | "magi-2";
+export type PipelineEntry = { videoTarget?: VideoTarget | "magi-3"; skillVersion?: string; text: string; accepted: boolean; revision: string; generatedAt: string; by: string; model: string; assetIds?: string[]; assetNames?: string[] };
+export type VideoPipeline = { segmented?: boolean; duration: number; aspectRatio: string; sourceKey: string; info?: PipelineEntry; story?: PipelineEntry; scene?: PipelineEntry; voice?: PipelineEntry; beats?: PipelineEntry; technical?: PipelineEntry; technicalClips?: Record<string, PipelineEntry> };
+export type SavedVoiceReference = { id: string; revision: string; seconds: number; savedAt: string; savedBy: string };
 export type VideoPlan = {
+  voiceReference?: SavedVoiceReference;
   pipeline?: VideoPipeline;
   id: string; commissionId: string; generation: Generation;
   references: VideoReference[]; referenceSummary?: string;
