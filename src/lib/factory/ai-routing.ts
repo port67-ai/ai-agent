@@ -161,6 +161,13 @@ export async function resolveSelection(repo: Repository, slotId: SlotId, env: En
     return { provider: "openai", model, key, source: own ? "slot" : "env" };
   }
   const inherited = slotId === "synthesis:planner" ? config.slots?.["scope:business"] : slotId === "synthesis:medium" ? config.slots?.["synthesis:formats"] : undefined;
+  // Creative skills prefer Claude without changing unrelated or explicitly configured routes.
+  const creative = /^synthesis:video-(story-bible|scene-craft|voice-sheet|project-info|director-beats|technical)$/.test(slotId);
+  const claudeModel = env.PORT67_CREATIVE_CLAUDE_MODEL?.trim() || (config.defaults?.synthesis?.provider === "anthropic" ? config.defaults.synthesis.model : undefined);
+  if (creative && !own && env[keyNames.anthropic]?.trim() && claudeModel) {
+    if (!MODEL.test(claudeModel) || !claudeModel.startsWith("claude-")) throw new Error("Choose a valid Claude model for creative skills");
+    return {provider:"anthropic",model:claudeModel,key:env[keyNames.anthropic]!,source:"default"};
+  }
   const route = own || config.defaults?.[slot.stage] || inherited;
   if (route) {
     if (!isProvider(route.provider) || !MODEL.test(route.model)) throw new Error("Saved AI model settings are invalid; review them on the AI models page");
