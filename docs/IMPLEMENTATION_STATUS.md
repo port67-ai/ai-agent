@@ -523,3 +523,5 @@ CHG-0139 (FAC-VWS-025/026/029/030) implements versioned technical skill editing,
 CHG-0140 (FAC-VWS-029/030) adds local black-frame voice reference packaging behind current Voice Sheet approval and rights confirmation. External paired-reference rendering and project-specific acceptance are pending.
 
 CHG-0141 (FAC-VWS-029/030) implements private persistence and reload for approved WAV and MP4 reference pairs. External paired-reference rendering remains pending real-project acceptance.
+
+CHG-0142 (FAC-VWS-025/029/030) adds a catalogue of context blocks and per-step manifests to the AI agent box, with an Insert button that adds a block reference to the prompt text being drafted. It is proposed and uncommitted. References are not resolved at run time, so saving a prompt that holds one is refused. It changes no model call or stored record. Tests are written and not run, and the manifests' "sent today" statuses are hand-written from a read of the code at 48cabf0.

@@ -1,9 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Bot } from "lucide-react";
-import type { AgentSlot } from "@/lib/factory/agent-prompts";
+import { blockTokensIn, type AgentSlot } from "@/lib/factory/agent-prompts";
+import { blockToken, type BlockKey } from "@/lib/factory/context-blocks";
 import { modelUse } from "@/lib/factory/curated-models";
 import { api } from "./workspace-api";
+import { ContextBlocks } from "./ContextBlocks";
 
 // The AI agent box on a project input (CHG-0113): which model the agent uses and the prompt it follows. Settings are shared by every project.
 export type AgentSettings = {
@@ -19,6 +21,19 @@ export function AgentPanel({ s, busy, onRoute, onPrompt, onReset }: { s: AgentSe
   const current = "error" in s.route ? "" : `${s.route.provider}|${s.route.model}`;
   const [choice, setChoice] = useState(() => s.providers.some(p => p.models.some(m => `${p.id}|${m}` === current)) ? current : "");
   const [body, setBody] = useState(s.prompt.body);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const blockRefs = blockTokensIn(body);
+  // Insert a block reference at the cursor (or the end if the box was never focused), then put the cursor after it.
+  function insert(key: BlockKey) {
+    const token = blockToken(key);
+    const el = area.current;
+    const at = el && el.selectionStart != null ? el.selectionStart : body.length;
+    const to = el && el.selectionEnd != null ? el.selectionEnd : at;
+    setBody(body.slice(0, at) + token + body.slice(to));
+    setPromptOpen(true);
+    requestAnimationFrame(() => { const t = area.current; if (t) { t.focus(); t.setSelectionRange(at + token.length, at + token.length); } });
+  }
   const listed = new Set(s.providers.flatMap((p) => p.models.map((m) => `${p.id}|${m}`)));
   const enabled = s.stage === "research" ? s.switches.research : s.switches.synthesis;
   return (
@@ -29,6 +44,8 @@ export function AgentPanel({ s, busy, onRoute, onPrompt, onReset }: { s: AgentSe
         These settings are shared by every project.
         {!enabled && (s.stage === "research" ? " Live research is switched off in Render, so Generate from AI will refuse until PORT67_RESEARCH_ENABLED is true." : " AI drafting is switched off in Render, so Generate from AI will refuse until PORT67_SYNTHESIS_ENABLED is true.")}
       </p>
+
+      <ContextBlocks slot={s.slot} onInsert={insert} />
 
       <div className="f-form-grid">
         <label className="f-field">
@@ -49,14 +66,15 @@ export function AgentPanel({ s, busy, onRoute, onPrompt, onReset }: { s: AgentSe
         {s.providers.length === 0 && <p className="f-small">No AI provider key{s.stage === "research" ? " with web search (OpenAI or Gemini)" : ""} is set in Render yet.</p>}
       </div>
 
-      <details className="w-dropdown">
+      <details className="w-dropdown" open={promptOpen} onToggle={(e) => setPromptOpen((e.currentTarget as HTMLDetailsElement).open)}>
         <summary>Prompt <span className="f-small">{s.prompt.isDefault ? "(original)" : `(version ${s.prompt.version}, edited ${stamp(s.prompt.at)} by ${s.prompt.by})`}</span></summary>
         {s.prompt.placeholders.length > 0 && (
           <p className="f-small">Filled in automatically from the customer account and this project: {s.prompt.placeholders.map((p) => <code key={p.key}>{`{{${p.key}}}`} </code>)}</p>
         )}
-        <textarea aria-label="Prompt" className="w-prompt" rows={20} value={body} onChange={(e) => setBody(e.target.value)} />
+        <textarea ref={area} aria-label="Prompt" className="w-prompt" rows={20} value={body} onChange={(e) => setBody(e.target.value)} />
+        {blockRefs.length > 0 && <p className="f-small" role="status">This draft holds block references ({blockRefs.join(", ")}). They are not filled in at run time yet, so it cannot be saved. Copy the draft out, or remove the references to save.</p>}
         <div className="w-agent-actions">
-          <button type="button" className="f-button" disabled={busy || !body.trim() || body.trim() === s.prompt.body.trim()} onClick={() => onPrompt(body)}>Save prompt</button>
+          <button type="button" className="f-button" disabled={busy || !body.trim() || body.trim() === s.prompt.body.trim() || blockRefs.length > 0} onClick={() => onPrompt(body)}>Save prompt</button>
           <button type="button" className="f-button secondary" disabled={busy || s.prompt.isDefault} onClick={() => { if (window.confirm("Go back to the original prompt? Your edits stay in the history.")) { setBody(s.prompt.defaultBody); onReset(); } }}>Reset to original</button>
         </div>
         <details className="w-dropdown">
