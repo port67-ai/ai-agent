@@ -43,10 +43,11 @@ export async function handleCommissions(request: Request, path: string[], a: Pri
     const base = testHooks.deps || realDeps(repository);
     const existing = findCommission(await repository.read(ws), id);
     if (isResearchInput(data.input)) {
-      // Inputs 1, 3 and 5: one grounded web-search call about the company and offer. No dossier needed.
+      // Inputs 1, 3 and 5: one grounded web-search call about the company and offer. No dossier needed; a finished one is read only when the prompt holds a dossier variable.
       const deps: Deps = testHooks.deps ? base : { ...base, enabled: () => process.env.PORT67_RESEARCH_ENABLED === "true" };
       const body = (await effectivePrompt(repository, RESEARCH_SLOT[data.input])).body;
-      const out = await generateResearch(repository, data.input, customer, existing, actor, deps, body);
+      const dossier = currentVersion(dossiersOf(await repository.read(brandIntelWorkspace(cid))));
+      const out = await generateResearch(repository, data.input, customer, existing, actor, deps, body, dossier);
       const updated = await repository.mutate(ws, (db) => storeNotes(db, id, data.input as "objective" | "product" | "brand", { ...out.notes, model: out.model }, actor));
       return json({ draft: out.draft, commission: updated });
     }

@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type { AiNotes, Commission, CommissionInput, CustomerAccount } from "./model";
+import type { AiNotes, BrandIntelVersion, Commission, CommissionInput, CustomerAccount } from "./model";
+import { DOSSIER_SECTION } from "./prompt-variables";
 import type { Repository } from "./repository";
 import type { Deps } from "./brand-intel-run";
 import { meteredInvoke } from "./metered";
-import { CONTRACTS, DEFAULT_PROMPTS, fillPrompt, type AgentSlot } from "./agent-prompts";
+import { CONTRACTS, DEFAULT_PROMPTS, fillPrompt, placeholdersIn, type AgentSlot } from "./agent-prompts";
 import { cutShort, jsonOf } from "./audience-agent";
 import { citationsOf } from "./brand-intel";
-import { GENERATIONS, MAX_ANSWER, MAX_LONG_ANSWER } from "./commissions";
+import { GENERATIONS, INPUTS, MAX_ANSWER, MAX_LONG_ANSWER } from "./commissions";
 
 // Generate from AI for Input 1 (commission objective) and Input 3 (product or service) (CHG-0113). One grounded web-search call each.
 // The result is a draft for the form plus notes; nothing is saved as an answer until a producer presses Save answers.
@@ -22,11 +23,44 @@ export const researchSchema = (input: ResearchInput) => schema(input === "object
 
 const NOT_GIVEN = "(not supplied)";
 /** The values for the prompt's placeholders, from the customer account and the project. Blank values say so, so the agent can label assumptions. */
-export function promptValues(customer: CustomerAccount, c: Commission, input: ResearchInput): Record<string, string> {
+const CUT_SECTION = 3000;
+const CUT_AUDIENCE = 1500;
+const redLineText = (customer: CustomerAccount) => customer.redLines.map((r) => `- [${r.category}] ${r.text}${r.reason ? ` (${r.reason})` : ""}`).join("\n");
+const answersOf = (c: Commission, key: "objective" | "product" | "brand") => {
+  const def = INPUTS.find((d) => d.key === key)!;
+  const lines = def.prompts.map((q) => ({ l: q.label, t: (c.answers[key]?.[q.key] || "").trim() })).filter((x) => x.t).map((x) => `- ${x.l} ${x.t.slice(0, MAX_ANSWER)}`);
+  return lines.length ? lines.join("\n") : "(no answers entered)";
+};
+/** The readable variables added in CHG-0142 (see prompt-variables.ts): account, dossier and saved answers. Blank information says so in words. */
+function blockValues(customer: CustomerAccount, c: Commission, dossier?: BrandIntelVersion): Record<string, string> {
+  const authorised = !!customer.textAuthorisation;
+  const typed = (t?: string) => (authorised ? (t || "").trim() || "(none entered)" : "(not available: a producer has not authorised AI to read the typed brand text on the customer account)");
+  const socials = Object.entries(customer.socials).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
+  const section = (id: string) => dossier ? (dossier.sections[id as keyof typeof dossier.sections] || "(not available)").slice(0, CUT_SECTION) : "(Brand Intelligence has not been run for this account)";
+  const saved = GENERATIONS.filter((g) => c.audience?.[g.key] && (c.directionGenerations || []).includes(g.key));
+  const rules = [
+    c.preserve.length ? `Must be kept:\n${c.preserve.map((e) => `- ${e.text}`).join("\n")}` : "",
+    c.change.length ? `Can change or is out of character:\n${c.change.map((e) => `- ${e.text}`).join("\n")}` : "",
+    c.wentTooFar.trim() ? `An example that went too far: ${c.wentTooFar.trim()}` : "",
+  ].filter(Boolean).join("\n\n");
+  const claims = (c.aiNotes?.product?.sections || []).filter((s) => s.title === "Creative proof points" || s.title === "Claim boundaries").map((s) => `${s.title}: ${s.text}`).join("\n\n");
+  return {
+    social_links: socials || "(none supplied)",
+    brand_purpose: typed(customer.purposeText), known_for: typed(customer.knownFor),
+    red_lines: customer.redLines.length ? redLineText(customer) : "(none recorded)",
+    ...Object.fromEntries(Object.entries(DOSSIER_SECTION).map(([name, id]) => [name, section(id)])),
+    objective_answers: answersOf(c, "objective"), product_answers: answersOf(c, "product"), brand_answers: answersOf(c, "brand"),
+    preserve_and_change_rules: rules || "(none recorded)",
+    audience_answers: saved.length ? saved.map((g) => `${g.label} (${g.range}):\n${Object.entries(c.audience![g.key]!.answers).filter(([, v]) => v).map(([k, v]) => `- ${k}: ${v.slice(0, CUT_AUDIENCE)}`).join("\n")}`).join("\n\n") : "(none saved)",
+    claim_limits: claims || "(none: Generate from AI has not been run on the Product input)",
+  };
+}
+export function promptValues(customer: CustomerAccount, c: Commission, input: ResearchInput, dossier?: BrandIntelVersion): Record<string, string> {
   const saved = GENERATIONS.filter((g) => c.audience?.[g.key] && (c.directionGenerations || []).includes(g.key));
   const audience = saved.length ? saved.map((g) => `${g.label} (${g.range}): ${(c.audience![g.key]!.answers.who || "").slice(0, 400)}`).join("; ") : "(unknown)";
   const goal = (c.answers.objective.why || c.answers.objective.success || "").trim();
   return {
+    ...blockValues(customer, c, dossier),
     company: customer.name,
     product: c.brief?.product?.trim() || "(not specified: identify the options and proceed with a clearly labelled assumption)",
     website: customer.website || "(none supplied)",
@@ -43,8 +77,13 @@ export function promptValues(customer: CustomerAccount, c: Commission, input: Re
 const redLinesBlock = (customer: CustomerAccount) => customer.redLines.length
   ? `CLIENT RED LINES (verbatim; never contradict or work around them)\n${customer.redLines.map((r) => `- [${r.category}] ${r.text}${r.reason ? ` (${r.reason})` : ""}`).join("\n")}`
   : "CLIENT RED LINES: none recorded.";
-export const researchInstructions = (input: ResearchInput, customer: CustomerAccount, c: Commission, body?: string) =>
-  `${fillPrompt(body ?? DEFAULT_PROMPTS[RESEARCH_SLOT[input]], promptValues(customer, c, input))}\n\n${redLinesBlock(customer)}\n\n${CONTRACTS[RESEARCH_SLOT[input]]}`;
+/** The red lines are always in the prompt: where the prompt holds {{red_lines}} they sit there, and otherwise they are added at the end. */
+export function researchInstructions(input: ResearchInput, customer: CustomerAccount, c: Commission, body?: string, dossier?: BrandIntelVersion) {
+  const prompt = body ?? DEFAULT_PROMPTS[RESEARCH_SLOT[input]];
+  const placed = placeholdersIn(prompt).includes("red_lines");
+  const tail = placed ? "" : `${redLinesBlock(customer)}\n\n`;
+  return `${fillPrompt(prompt, promptValues(customer, c, input, dossier))}\n\n${tail}${CONTRACTS[RESEARCH_SLOT[input]]}`;
+}
 
 const clean = (v: unknown, max = MAX_ANSWER) => (typeof v === "string" ? v.replace(/\*\*/g, "").trim().slice(0, max) : "");
 const join = (...parts: [string, string][]) => parts.filter(([, t]) => t).map(([h, t]) => (h ? `${h}: ${t}` : t)).join("\n\n").slice(0, MAX_ANSWER);
@@ -87,12 +126,12 @@ export function parseResearch(input: ResearchInput, raw: string, truncated = fal
 }
 
 /** One grounded call. Throws a readable message on any failure; the paid call stays on the ledger. */
-export async function generateResearch(repo: Repository, input: ResearchInput, customer: CustomerAccount, commission: Commission, actor: string, deps: Deps, body?: string): Promise<ResearchDraft & { model: string }> {
+export async function generateResearch(repo: Repository, input: ResearchInput, customer: CustomerAccount, commission: Commission, actor: string, deps: Deps, body?: string, dossier?: BrandIntelVersion): Promise<ResearchDraft & { model: string }> {
   if (!deps.enabled()) throw new Error("Live research is not configured. Turn on PORT67_RESEARCH_ENABLED and set the AI keys in Render.");
   const slot = RESEARCH_SLOT[input];
   const sel = await deps.resolve(slot);
   const result = await meteredInvoke(repo, { accountId: customer.id, workspaceId: `factory-commissions-${customer.id}`, projectId: commission.id, runId: randomUUID() }, slot, "research", sel, actor, deps,
-    { research: true, instructions: researchInstructions(input, customer, commission, body), input: `Produce the answer now for ${customer.name}${commission.brief?.product ? `: ${commission.brief.product}` : ""}. Research date: ${deps.today()}.`, schema: researchSchema(input), name: `port67_${input}`, maxOutputTokens: input === "brand" ? 14000 : 9000, timeoutMs: input === "brand" ? 300_000 : 240_000 });
+    { research: true, instructions: researchInstructions(input, customer, commission, body, dossier), input: `Produce the answer now for ${customer.name}${commission.brief?.product ? `: ${commission.brief.product}` : ""}. Research date: ${deps.today()}.`, schema: researchSchema(input), name: `port67_${input}`, maxOutputTokens: input === "brand" ? 14000 : 9000, timeoutMs: input === "brand" ? 300_000 : 240_000 });
   if (result.error) throw new Error(result.error);
   const found = citationsOf(result.data).sources;
   return { ...parseResearch(input, result.text, cutShort(result.data), found), model: `${sel.provider} ${sel.model}` };
