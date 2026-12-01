@@ -53,6 +53,9 @@ function CreativeDraft({ entry, images, busy, onDraft, onGenerate }: {
   </div>;
 }
 function VoiceReference({cid, plan}: {cid: string; plan: VideoPlan}) {
+  const path = [cid, plan.commissionId, plan.generation].map(encodeURIComponent).join("/");
+  const url = "/api/factory/video/" + path + "/voice-reference";
+  const [saved, setSaved] = useState(plan.voiceReference?.revision === plan.pipeline?.voice?.revision && !!plan.voiceReference);
   const [recording, setRecording] = useState<File>();
   const [rights, setRights] = useState(false);
   const [working, setWorking] = useState(false);
@@ -62,14 +65,14 @@ function VoiceReference({cid, plan}: {cid: string; plan: VideoPlan}) {
     setWorking(true);
     setMessage("");
     try {
-      const path = [cid, plan.commissionId, plan.generation].map(encodeURIComponent).join("/");
-      const response = await fetch("/api/factory/video/" + path + "/voice-reference?rights=confirmed", {
+      const response = await fetch(url + "?rights=confirmed", {
         method: "POST", body: recording, headers: {"content-type": "audio/wav"}, cache: "no-store",
       });
       if (!response.ok) throw new Error((await response.json()).error || "Voice packaging failed");
       const filename = /filename="(voice-reference-\d+s\.mp4)"/.exec(response.headers.get("content-disposition") || "")?.[1];
       saveBlob(filename || "voice-reference.mp4", await response.blob());
-      setMessage("Voice reference download requested.");
+      setSaved(true);
+      setMessage("Saved to this project. Video download requested.");
     } catch (error) {
       setMessage((error as Error).message);
     } finally {
@@ -77,13 +80,17 @@ function VoiceReference({cid, plan}: {cid: string; plan: VideoPlan}) {
     }
   }
   return <fieldset className="w-stack" disabled={working}>
-    <legend>Package a recorded voice reference</legend>
+    <legend>Project voice reference</legend>
+    {saved && <div className="w-actions">
+      <a className="f-button secondary" href={url + "?format=wav"}>Download saved WAV</a>
+      <a className="f-button secondary" href={url}>Download saved MP4</a>
+    </div>}
     <Field label="16-bit PCM WAV recording"><input type="file" accept=".wav,audio/wav"
-      onChange={event => setRecording(event.target.files?.[0])}/></Field>
+      onChange={event => { setRecording(event.target.files?.[0]); setRights(false); }}/></Field>
     <label><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)}/>
       I have permission to use this recording.</label>
     <button type="button" className="f-button" disabled={!recording || !rights || working}
-      onClick={() => void download()}>{working ? "Packaging…" : "Download 720p voice reference"}</button>
+      onClick={() => void download()}>{working ? "Packaging…" : saved ? "Replace saved voice reference" : "Save and download voice reference"}</button>
     {message && <p role="status">{message}</p>}
   </fieldset>;
 }

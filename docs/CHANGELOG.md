@@ -969,3 +969,7 @@ FAC-VWS-025/026/029/030. Codex updated cross-spawn to 7.1.2, the TypeScript ESLi
 ## CHG-0140 — Package approved voice references locally (1 December 2026)
 
 FAC-VWS-029/030, PR #104. Codex added a producer-only download for the Voice Sheet. A current, accepted Voice Sheet and explicit confirmation of recording rights are required. Convert an uploaded 16-bit PCM WAV to a black-frame H.264/AAC 720p MP4 with whole-second playback, padding the recording with silence. The bounded conversion uses the app's existing FFmpeg binary, shares the video encoding lock and removes temporary files. PRD impact: none. This prepares a producer-supplied reference for the external video tool. No recording synthesis, persistent audio/video storage, external rendering or paid provider call is involved. The video-step integration test checks the approval and rights gates, invalid audio rejection, output size and runtime.
+
+## CHG-0141 — Persist approved project voice references (1 December 2026)
+
+FAC-VWS-029/030, PR #104. Codex saved the original rights-cleared WAV and packaged 720p MP4 in private project storage, linked to the approved Voice Sheet revision. Producers can reopen and replace both downloads. A stale Voice Sheet cannot serve the files. Replacing a pair retires its previous files after the new pair is committed. PRD impact: none. This extends the existing producer reference preparation workflow. Real-project paired rendering still requires external acceptance.

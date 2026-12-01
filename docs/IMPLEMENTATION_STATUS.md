@@ -521,3 +521,5 @@ Shotcaller V2 and Magicut V1 adapters select Seedance 2.5 and MAGI-2 respectivel
 CHG-0139 (FAC-VWS-025/026/029/030) implements versioned technical skill editing, fixture-tested Claude routing precedence, producer-authored canon and approved scene/voice plan exports with private project images on PR #104. Dedicated audio/video asset intake, media rendering and real-project production acceptance remain open.
 
 CHG-0140 (FAC-VWS-029/030) adds local black-frame voice reference packaging behind current Voice Sheet approval and rights confirmation. External paired-reference rendering and project-specific acceptance are pending.
+
+CHG-0141 (FAC-VWS-029/030) implements private persistence and reload for approved WAV and MP4 reference pairs. External paired-reference rendering remains pending real-project acceptance.

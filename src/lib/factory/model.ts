@@ -546,7 +546,9 @@ export type PipelineStage = "info" | CreativeStage | "beats" | "technical";
 export type VideoTarget = "seedance-2.5" | "magi-2";
 export type PipelineEntry = { videoTarget?: VideoTarget | "magi-3"; skillVersion?: string; text: string; accepted: boolean; revision: string; generatedAt: string; by: string; model: string; assetIds?: string[]; assetNames?: string[] };
 export type VideoPipeline = { segmented?: boolean; duration: number; aspectRatio: string; sourceKey: string; info?: PipelineEntry; story?: PipelineEntry; scene?: PipelineEntry; voice?: PipelineEntry; beats?: PipelineEntry; technical?: PipelineEntry; technicalClips?: Record<string, PipelineEntry> };
+export type SavedVoiceReference = { id: string; revision: string; seconds: number; savedAt: string; savedBy: string };
 export type VideoPlan = {
+  voiceReference?: SavedVoiceReference;
   pipeline?: VideoPipeline;
   id: string; commissionId: string; generation: Generation;
   references: VideoReference[]; referenceSummary?: string;

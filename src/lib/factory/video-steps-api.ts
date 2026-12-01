@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { deleteImage, getImage, putImage, voiceReferenceKey } from "./video-image-store";
 import { styleOf } from "./style-reference";
 import type { Generation, Principal } from "./model";
 import { repository } from "./repository";
@@ -50,8 +52,9 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   if (a.role !== "operator") return json({ error: "Forbidden: producer or admin access required" }, 403);
   if (a.demo) return json({ error: "Video steps are not available in the synthetic demo" }, 403);
   const [, cid, commissionId, gen] = path;
+  const voiceRoute = path.length === 5 && path[4] === "voice-reference";
   const voiceUpload = isVoiceReferenceUpload(request, path);
-  if ((path.length !== 4 && !voiceUpload) || !CUSTOMER_ID.test(cid)) return json({ error: "Not found" }, 404);
+  if ((path.length !== 4 && !voiceRoute) || !CUSTOMER_ID.test(cid)) return json({ error: "Not found" }, 404);
   const actor = a.subject;
   const customer = findCustomer(await repository.read(CUSTOMERS_WORKSPACE), cid);
   const commission = findCommission(await repository.read(`factory-commissions-${cid}`), commissionId);
@@ -61,19 +64,58 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   const ws = videoWorkspace(cid);
   const view = (p: ReturnType<typeof findPlan>) => json({ plan: p || null, commission: { id: commission.id, name: commission.name }, customer: { id: customer.id, name: customer.name }, generation, label });
 
-  if (voiceUpload) {
-    if (new URL(request.url).searchParams.get("rights") !== "confirmed") throw new Error("Confirm you have permission to use this recording");
+  if (voiceRoute) {
+    const query = new URL(request.url).searchParams;
+    const dossier = currentVersion(versionsOf(await repository.read(brandIntelWorkspace(cid))));
     const db = await repository.read(ws);
     const plan = findPlan(db, commissionId, generation);
-    const dossier = currentVersion(versionsOf(await repository.read(brandIntelWorkspace(cid))));
-    if (!plan?.pipeline?.voice?.accepted || !pipelineIsCurrent({customer, commission, generation, dossier}, plan, imagesOf(db, commissionId), styleOf(db, commissionId))) {
-      throw new Error("Approve the current Voice Sheet before packaging a voice reference");
+    const voice = plan?.pipeline?.voice;
+    const current = (candidate: NonNullable<typeof plan>, snapshot: typeof db) =>
+      pipelineIsCurrent({customer, commission, generation, dossier}, candidate, imagesOf(snapshot, commissionId), styleOf(snapshot, commissionId));
+    if (!plan || !voice?.accepted || !current(plan, db)) {
+      return json({error: "Approve the current Voice Sheet to use its voice reference"}, voiceUpload ? 400 : 404);
     }
-    const {video, seconds} = await renderVoiceReference(await voiceBytes(request));
-    return new Response(new Uint8Array(video), {headers: {
-      "content-type": "video/mp4", "content-disposition": 'attachment; filename="voice-reference-' + seconds + 's.mp4"',
-      "cache-control": "private, no-store", "x-content-type-options": "nosniff",
-    }});
+    const key = (id: string, extension: "wav" | "mp4") => voiceReferenceKey(cid, commissionId, id, extension);
+    const download = (bytes: Buffer, seconds: number, format: "wav" | "mp4") =>
+      new Response(new Uint8Array(bytes), {headers: {
+        "content-type": format === "wav" ? "audio/wav" : "video/mp4",
+        "content-disposition": `attachment; filename="voice-reference-${seconds}s.${format}"`,
+        "cache-control": "private, no-store", "x-content-type-options": "nosniff",
+      }});
+    if (!voiceUpload) {
+      const saved = plan.voiceReference;
+      const format = query.get("format") ?? "mp4";
+      if (request.method !== "GET" || !saved || saved.revision !== voice.revision || (format !== "wav" && format !== "mp4")) {
+        return json({error: "Voice reference not found"}, 404);
+      }
+      return download(await getImage(key(saved.id, format)), saved.seconds, format);
+    }
+    if (query.get("rights") !== "confirmed") throw new Error("Confirm you have permission to use this recording");
+
+    const recording = await voiceBytes(request);
+    const {video, seconds} = await renderVoiceReference(recording);
+    const id = randomUUID();
+    const wavKey = key(id, "wav"), mp4Key = key(id, "mp4");
+    let previousId: string | undefined;
+    try {
+      await putImage(wavKey, recording, "audio/wav");
+      await putImage(mp4Key, video, "video/mp4");
+      previousId = await repository.mutate(ws, snapshot => {
+        const latest = findPlan(snapshot, commissionId, generation);
+        if (!latest || latest.pipeline?.voice?.revision !== voice.revision || !current(latest, snapshot) ||
+            latest.voiceReference?.id !== plan.voiceReference?.id) {
+          throw new Error("The Voice Sheet or saved reference changed. Reload and try again.");
+        }
+        const previous = latest.voiceReference?.id;
+        latest.voiceReference = {id, revision: voice.revision, seconds, savedAt: new Date().toISOString(), savedBy: actor};
+        return previous ?? null;
+      }) ?? undefined;
+    } catch (error) {
+      await Promise.all([deleteImage(wavKey), deleteImage(mp4Key)]);
+      throw error;
+    }
+    if (previousId) await Promise.all([deleteImage(key(previousId, "wav")), deleteImage(key(previousId, "mp4"))]);
+    return download(video, seconds, "mp4");
   }
 
   if (request.method === "GET") return view(findPlan(await repository.read(ws), commissionId, generation));

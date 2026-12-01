@@ -3,7 +3,7 @@ import { BRAND_CONTINUITY_RULES, VIDEO_SKILLS } from "../src/lib/factory/video-p
 import { matchBeatAssets } from "../src/lib/factory/video-images";
 import { mediaInfo } from "../src/lib/factory/studio-media";
 import { clipRanges, clipHeader, parseClips } from "../src/lib/factory/video-segments";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -309,10 +309,29 @@ async function main() {
   pipeline = await saveStage("voice", "pipeline-accept", {revision: pipeline.voice.revision, text: pipeline.voice.text});
   assert.equal((await packageVoice(false)).status, 400, "requires recording rights");
   assert.equal((await packageVoice(true, Buffer.from("not wav"))).status, 400);
+  const referencePath = base + "/gen_y/voice-reference";
+  assert.equal((await get(referencePath)).status, 404);
   const voice = await packageVoice(true);
   assert.equal(voice.status, 200);
   assert.equal(voice.headers.get("content-disposition"), 'attachment; filename="voice-reference-2s.mp4"');
-  const packaged = mediaInfo(new Uint8Array(await voice.arrayBuffer()), "video/mp4");
+  const packagedBytes = Buffer.from(await voice.arrayBuffer());
+  const packaged = mediaInfo(packagedBytes, "video/mp4");
+  const reopened = await get(referencePath);
+  assert.equal(reopened.status, 200);
+  assert.deepEqual(Buffer.from(await reopened.arrayBuffer()), packagedBytes);
+  const audio = await handleFactory(new Request("http://localhost:3000/api/factory/" + referencePath + "?format=wav", {headers: {cookie}}), referencePath.split("/"));
+  assert.equal(audio.headers.get("content-type"), "audio/wav");
+  assert.deepEqual(Buffer.from(await audio.arrayBuffer()), wav);
+  const savedPlan = (await (await get(base + "/gen_y")).json()).plan;
+  assert.equal(savedPlan.voiceReference.revision, savedPlan.pipeline.voice.revision);
+  const anonymous = await handleFactory(new Request("http://localhost:3000/api/factory/" + referencePath), referencePath.split("/"));
+  assert.equal(anonymous.status, 401);
+  assert.equal((await packageVoice(true)).status, 200);
+  const replaced = (await (await get(base + "/gen_y")).json()).plan.voiceReference;
+  assert.notEqual(replaced.id, savedPlan.voiceReference.id);
+  for (const ext of ["wav", "mp4"]) {
+    await assert.rejects(stat(join(directory, "live", "voice-references", cid, id, savedPlan.voiceReference.id + "." + ext)), {code: "ENOENT"});
+  }
   assert.deepEqual([packaged?.width, packaged?.height], [1280, 720]);
   // The movie header can count AAC priming even when the playback edit list trims it.
   assert.ok(Math.abs((packaged?.seconds ?? 0) - 2) <= 0.03);
@@ -329,6 +348,7 @@ async function main() {
   assert.match(pipeline.technicalClips["1"].skillVersion, /^magicut-v1-adapter:/);
   pipeline = await saveStage("scene", "pipeline-draft", {text: "Revised plate"});
   assert.equal(pipeline.voice, undefined);
+  assert.equal((await get(referencePath)).status, 404);
   assert.equal(pipeline.beats, undefined);
   assert.equal(pipeline.technicalClips, undefined);
   override = undefined;
