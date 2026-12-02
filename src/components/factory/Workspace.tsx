@@ -31,8 +31,9 @@ const ADMIN_NAV: { id: Tab; label: string; icon: typeof Building2 }[] = [
 ];
 /** Video steps: a group in the sidebar with its four sections underneath. */
 const VIDEO_NAV: { id: Tab; label: string }[] = [
-  { id: "video-references", label: "References" }, { id: "video-script", label: "Scripting" },
-  { id: "video-sheets", label: "Project assets" }, { id: "video-prompts", label: "Video generation" },
+  // CHG-0146: project assets come before scripting, so the script is written about the real assets.
+  { id: "video-references", label: "References" }, { id: "video-sheets", label: "Project assets" },
+  { id: "video-script", label: "Scripting" }, { id: "video-prompts", label: "Video generation" },
 ];
 
 export function Placeholder({ title, children }: { title: string; children: string }) {

@@ -32,8 +32,8 @@ export function removeReference(p: VideoPlan, id: unknown, actor: string) { cons
 export function acceptReference(p: VideoPlan, id: unknown, accepted: unknown, actor: string) { if (typeof accepted !== "boolean") throw new Error("accepted must be true or false"); refOf(p, id).accepted = accepted; touch(p, actor); }
 
 // ---- Script
-export function saveScript(p: VideoPlan, d: Record<string, unknown>, actor: string) {
-  p.script = { ...scriptFields(d), savedBy: actor, savedAt: now() };
+export function saveScript(p: VideoPlan, d: Record<string, unknown>, actor: string, assetIds: string[] = []) {
+  p.script = { ...scriptFields(d), ...(assetIds.length ? { assetIds } : {}), savedBy: actor, savedAt: now() };
   touch(p, actor);
 }
 export function addChat(p: VideoPlan, instruction: string, reply: string, actor: string) {

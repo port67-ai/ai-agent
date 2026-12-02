@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Database, VideoImage, VideoImageKind } from "./model";
+import type { AssetProfile, Database, VideoImage, VideoImageKind } from "./model";
 
 // Project image library for Video steps (CHG-0116). Pure rules over a Database; the caller persists it and stores the bytes.
 // Every image has a name, and the name is how prompts refer to it: @name. Names are unique within a project.
@@ -49,11 +49,39 @@ export function buildImage(db: Database, p: { id: string; commissionId: string; 
   if (title !== undefined && !category) throw new Error("Choose an image category");
   return { id: p.id, commissionId: p.commissionId, ...(title ? { title } : {}), ...(category ? { category } : {}), name: freeName(db, p.commissionId, title ?? String(p.name ?? "")), description: description(p.description), mime: p.mime, bytes: p.bytes, storageKey: p.storageKey, uploadedAt: now(), uploadedBy: p.actor };
 }
+/** CHG-0146: the project assets a script is about. At most MAX_SCRIPT_ASSETS, each an image of this project, no repeats. */
+export const MAX_SCRIPT_ASSETS = 8;
+export function scriptAssetIds(db: Database, commissionId: string, value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > MAX_SCRIPT_ASSETS || value.some((x) => typeof x !== "string") || new Set(value).size !== value.length) throw new Error(`Choose up to ${MAX_SCRIPT_ASSETS} project assets for the script`);
+  return value.map((id) => findImage(db, commissionId, id).id);
+}
 export function findImage(db: Database, commissionId: string, id: unknown): VideoImage {
   const i = typeof id === "string" ? imagesOf(db, commissionId).find((x) => x.id === id) : undefined;
   if (!i) throw new Error("Image not found");
   return i;
 }
+/** CHG-0147: the detailed asset profile. The detailed record is required; the other parts may be empty. */
+export const PROFILE_LIMITS = { detail: 4000, filming: 2500, locks: 1200, unknowns: 800 } as const;
+const PROFILE_LABEL = { detail: "The detailed description", filming: "The filming notes", locks: "The never-change list", unknowns: "The unknowns" } as const;
+export function profileFields(d: Record<string, unknown>): Pick<AssetProfile, "detail" | "filming" | "locks" | "unknowns"> {
+  const out = {} as Pick<AssetProfile, "detail" | "filming" | "locks" | "unknowns">;
+  for (const k of Object.keys(PROFILE_LIMITS) as (keyof typeof PROFILE_LIMITS)[]) {
+    const v = d[k];
+    if (v !== undefined && v !== null && typeof v !== "string") throw new Error(`${PROFILE_LABEL[k]} must be text`);
+    const t = String(v ?? "").replace(/\*\*/g, "").trim();
+    if (t.length > PROFILE_LIMITS[k]) throw new Error(`${PROFILE_LABEL[k]} can be up to ${PROFILE_LIMITS[k].toLocaleString("en-GB")} characters`);
+    out[k] = t;
+  }
+  if (!out.detail) throw new Error("The detailed description is required");
+  return out;
+}
+export function saveProfile(db: Database, commissionId: string, id: unknown, d: Record<string, unknown>, actor: string, model?: string): VideoImage {
+  const i = findImage(db, commissionId, id);
+  i.profile = { ...profileFields(d), source: model ? "ai" : "producer", ...(model ? { model } : {}), by: actor, at: now() };
+  return i;
+}
+export function clearProfile(db: Database, commissionId: string, id: unknown): VideoImage { const i = findImage(db, commissionId, id); delete i.profile; return i; }
 /** Rename and/or change the description. A renamed image must keep a unique valid name. */
 export function updateImage(db: Database, commissionId: string, id: unknown, d: Record<string, unknown>): VideoImage {
   const i = findImage(db, commissionId, id);

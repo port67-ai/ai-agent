@@ -127,7 +127,7 @@ Only the audience agent and the video steps fill these.
 | `{{accepted_references}}` | The references you accepted, one line each: palette, composition, camera, look, lens and why. Says (none accepted yet) when there are none. | Video steps, References |
 | `{{approved_script}}` | The saved script or narrative, with its title. Says (no script saved) when there is none. | Video steps, Scripting |
 | `{{accepted_sheets}}` | The accepted character, product, location and prop sheets, one line each. Says (none accepted yet) when there are none. | Video steps, Scripting |
-| `{{image_library}}` | One line per project image: its @name, category, title and description. The model sees these words, never the picture. Says (none uploaded) when empty. | Video steps, Project assets |
+| `{{image_library}}` | One line per project image: its @name, category, title and description, plus its never-change features when it has a detailed asset profile (CHG-0147). The model sees these words, never the picture. Says (none uploaded) when empty. | Video steps, Project assets |
 | `{{project_information}}` | The accepted summary the AI wrote from the project inputs. Says (not accepted yet) until you accept it. | Video steps, Video generation |
 | `{{story_bible}}` | The accepted Story Bible: the story, characters and world. Says (not accepted yet) until you accept it. | Video steps, Video generation |
 | `{{scenecraft}}` | The accepted scene plan. Says (not accepted yet) until you accept it. | Video steps, Video generation |

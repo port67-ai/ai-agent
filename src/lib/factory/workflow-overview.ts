@@ -47,8 +47,8 @@ export function buildOverview(c: CustomerAccount, project: Commission, projects:
   const status=(pred:(p:VideoPlan)=>boolean, draft:(p:VideoPlan)=>boolean):OverviewStatus=>!groups.length?"blocked":groups.every(g=>selected.some(p=>p.generation===g.key&&pred(p)))?"complete":selected.some(draft)?"review":"idle";
   const count=(f:(p:VideoPlan)=>number)=>selected.reduce((n,p)=>n+f(p),0);
   add("references",2,"References","U",status(p=>p.references.some(r=>r.accepted),p=>p.references.length>0),count(p=>p.references.filter(r=>r.accepted).length)+" accepted / "+count(p=>p.references.length)+" total",selected.flatMap(p=>p.references.filter(r=>r.accepted).map(r=>r.title)).join("\n"),"run");
-  add("script",2,"Scripting","T",status(p=>!!p.script,p=>!!p.script||p.chat.length>0),count(p=>p.script?1:0)+"/"+groups.length+" saved scripts",selected.map(p=>p.script?.narrative||p.script?.title||"").filter(Boolean).join("\n\n"),"open");
   add("assets",2,"Characters, locations & props","U",status(p=>p.sheets.some(s=>s.accepted)||images.length>0,p=>p.sheets.length>0||images.length>0),images.length+" uploaded images · "+count(p=>p.sheets.filter(s=>s.accepted).length)+" accepted sheets",images.map(i=>"@"+i.name).join("\n"),"run");
+  add("script",2,"Scripting","T",status(p=>!!p.script,p=>!!p.script||p.chat.length>0),count(p=>p.script?1:0)+"/"+groups.length+" saved scripts",selected.map(p=>p.script?.narrative||p.script?.title||"").filter(Boolean).join("\n\n"),"open");
   for(const [id,title] of [["info","Project information"],["beats","Director’s beat script"],["technical","Technical prompt"]] as const){
     const stale=selected.some(p=>p.pipeline?.[id]&&!pipelineIsCurrent({customer:c,commission:project,generation:p.generation,dossier:current},p,images,style));
     const s=status(p=>!!p.pipeline?.[id]?.accepted,p=>!!p.pipeline?.[id]);

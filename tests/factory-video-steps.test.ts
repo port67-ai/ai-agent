@@ -130,7 +130,7 @@ async function main() {
   assert.equal(plan.references.length, 2);
 
   // ---- Scripting: steps that need a script are locked until one is saved.
-  assert.match((await (await gen("sheets")).json()).error, /Save a script first/);
+  assert.match((await (await gen("sheets")).json()).error, /Upload a project asset or save a script first/, "sheets need a script or a project asset (CHG-0146)");
   assert.match((await (await gen("prompts")).json()).error, /Save a script first/);
   seen.length = 0;
   const sd = await (await gen("script", { template: "15" })).json();
@@ -235,11 +235,15 @@ async function main() {
   assert.equal(pipeline.beats.accepted, false);
   assert.equal((await pipe("technical")).status, 400);
   pipeline = (await (await pipe("beats", "pipeline-accept", { revision: pipeline.beats.revision, text: pipeline.beats.text })).json()).plan.pipeline;
-  assert.equal((await pipe("technical", "pipeline-generate", { assetIds: ["unknown"] })).status, 400);
+  assert.equal((await pipe("technical", "pipeline-generate", { assetIds: ["unknown"], videoTarget: "seedance-2.5" })).status, 400);
   override = { text: "Use @unknown" };
-  assert.equal((await pipe("technical")).status, 400);
+  assert.equal((await pipe("technical", "pipeline-generate", { videoTarget: "seedance-2.5" })).status, 400);
   override = { text: "Warm light. Bread on table." };
-  pipeline = (await (await pipe("technical")).json()).plan.pipeline;
+  // CHG-0146: the video production agent must be chosen; there is no default.
+  const noAgent = await pipe("technical");
+  assert.equal(noAgent.status, 400);
+  assert.match((await noAgent.json()).error, /Choose the video production agent, MAGI-2 or Seedance 2.5/);
+  pipeline = (await (await pipe("technical", "pipeline-generate", { videoTarget: "seedance-2.5" })).json()).plan.pipeline;
   pipeline = (await (await pipe("technical", "pipeline-accept", { revision: pipeline.technical.revision, text: pipeline.technical.text })).json()).plan.pipeline;
   assert.equal(pipeline.technical.accepted, true);
   assert.equal(pipeline.technical.videoTarget, "seedance-2.5");
@@ -261,11 +265,11 @@ async function main() {
   assert.equal((await pipe("technical","pipeline-generate",{clipIndex:4})).status,400);
   const clipText=(n:number)=>clipHeader(clipRanges(15)[n-1])+"\nOPENING: bakery\nCLOSING: bread\nTRANSITION: cut\nCamera: 35mm";
   override={text:clipText(1)};
-  pipeline=(await (await pipe("technical","pipeline-generate",{clipIndex:1})).json()).plan.pipeline;
+  pipeline=(await (await pipe("technical","pipeline-generate",{clipIndex:1,videoTarget:"seedance-2.5"})).json()).plan.pipeline;
   const firstRevision=pipeline.technicalClips["1"].revision;
   pipeline=(await (await pipe("technical","pipeline-accept",{clipIndex:1,revision:firstRevision,text:clipText(1)})).json()).plan.pipeline;
   assert.equal(pipeline.technicalClips["1"].accepted,true);
-  assert.equal((await pipe("technical","pipeline-generate",{clipIndex:2})).status,400,"wrong clip header");
+  assert.equal((await pipe("technical","pipeline-generate",{clipIndex:2,videoTarget:"seedance-2.5"})).status,400,"wrong clip header");
   override={text:clipText(2)};
   pipeline=(await (await pipe("technical","pipeline-generate",{clipIndex:2,videoTarget:"magi-2"})).json()).plan.pipeline;
   assert.equal(pipeline.technicalClips["1"].accepted,true);

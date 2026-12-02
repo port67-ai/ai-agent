@@ -9,6 +9,7 @@ import { ChevronLeft, ChevronRight, Copy, ImagePlus, Trash2 } from "lucide-react
 import type { VideoImage } from "@/lib/factory/model";
 import { IMAGE_LABEL, IMAGE_CATEGORIES, slugName } from "@/lib/factory/video-images";
 import { api, uploadFile } from "./workspace-api";
+import { AssetProfilePanel, type ProfileDraft } from "./AssetProfilePanel";
 
 // Project image library (CHG-0116): the characters, product, locations and props that prompts refer to as @name.
 export type LibraryImage = Omit<VideoImage, "storageKey">;
@@ -25,8 +26,9 @@ type ViewProps = {
   cid: string; images: LibraryImage[]; selectedId: string; busy: boolean; progress: string;
   onSelect: (id: string) => void; onFiles: (files: UploadItem[]) => void;
   onSave: (id: string, d: { title: string; category: string; description: string }) => Promise<boolean>; onRemove: (id: string) => void;
+  onDescribe?: (id: string) => void; onDescribeAll?: (ids: string[]) => void; onProfileSave?: (id: string, d: ProfileDraft) => Promise<boolean>;
 };
-export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSelect, onFiles, onSave, onRemove }: ViewProps) {
+export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSelect, onFiles, onSave, onRemove, onDescribe, onDescribeAll, onProfileSave }: ViewProps) {
   const input = useRef<HTMLInputElement>(null);
 
   const [over, setOver] = useState(false);
@@ -58,6 +60,7 @@ export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSe
         <div className="w-actions"><button className="f-button" disabled={busy || pending.some(i => !i.category || !slugName(i.title))}>Upload {pending.length} images</button><button type="button" className="f-button secondary" onClick={() => setPending([])}>Cancel</button></div>
       </form>}
       {images.length > 0 && <div className="w-asset-filters" aria-label="Filter images">{["All", ...IMAGE_CATEGORIES, "Uncategorised"].map(c => <button type="button" key={c} aria-pressed={filter === c} className="f-button secondary small" onClick={() => { setFilter(c); const first = images.find(i => c === "All" || (i.category || "Uncategorised") === c); if (first) onSelect(first.id); }}>{c}</button>)}</div>}
+      {images.length>0&&onDescribeAll&&<div className="w-actions"><span className="f-small">{images.filter(i=>i.profile).length} of {images.length} assets have a detailed profile.</span>{images.some(i=>!i.profile)&&<button type="button" className="f-button secondary" disabled={busy} onClick={()=>{const ids=images.filter(i=>!i.profile).map(i=>i.id);if(window.confirm(`Describe ${ids.length} asset${ids.length===1?"":"s"} with AI? Each is one image-capable model call and may incur a small AI cost.`))onDescribeAll(ids);}}><Sparkles size={15}/> Describe all undescribed with AI</button>}</div>}
       {images.length>0&&<div className="w-actions"><button type="button" className="f-button secondary" disabled={downloading||!marked.some(id=>images.some(i=>i.id===id))} onClick={()=>void pack(images.filter(i=>marked.includes(i.id)))}>Download selected ZIP</button><button type="button" className="f-button secondary" disabled={downloading} onClick={()=>void pack(images)}>Download all assets ZIP</button></div>}{downloadError&&<p role="alert">{downloadError}</p>}{progress && <p className="f-small" role="status">{progress}</p>}
       {images.length === 0 ? (
         <p className="w-lib-empty">No images yet. Upload a picture of a person, the product, a place or a prop.</p>
@@ -71,7 +74,7 @@ export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSe
                   <button type="button" className={"w-thumb" + (i.id === sel?.id ? " active" : "")} aria-pressed={i.id === sel?.id} onClick={() => { onSelect(i.id); setConfirm(""); }} title={i.description || i.name}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={src(cid, i)} alt={i.description || i.name} loading="lazy" />
-                    <small className="w-asset-tag">{i.category || "Uncategorised"}</small><strong>{i.title || i.name}</strong><span>@{i.name}</span>
+                    <small className="w-asset-tag">{i.category || "Uncategorised"}</small>{i.profile&&<small className="f-tag green">Described</small>}<strong>{i.title || i.name}</strong><span>@{i.name}</span>
                   </button>
                   <label><input type="checkbox" checked={marked.includes(i.id)} onChange={e=>setMarked(old=>e.target.checked?[...old,i.id]:old.filter(id=>id!==i.id))}/> Include in ZIP</label> <a className="f-button secondary small" href={assetUrl(cid,i)} download={assetFilename(i)}>Download {i.name}</a>
                 </li>
@@ -106,6 +109,7 @@ export function ImageLibraryView({ cid, images, selectedId, busy, progress, onSe
                     : <button type="button" className="f-button secondary small" disabled={busy} onClick={() => setConfirm(sel.id)}><Trash2 size={14} /> Delete</button>}
                 </div>
               </form>
+              {onDescribe && onProfileSave && <AssetProfilePanel key={sel.id + (sel.profile?.at || "")} image={sel} busy={busy} onDescribe={onDescribe} onSave={onProfileSave} />}
             </aside>
           )}</div>
         </>
@@ -151,8 +155,21 @@ export function ImageLibrary({ cid, commissionId, onChange, onError, written }: 
     catch (e) { onError((e as Error).message); return false; }
     finally { setBusy(false); }
   };
+  // CHG-0147: Describe with AI, one asset at a time (the server saves each profile as it is written).
+  const describe = async (ids: string[]) => {
+    setBusy(true); onError("");
+    let done = 0;
+    for (const id of ids) {
+      const name = images.find((i) => i.id === id)?.name || "asset";
+      setProgress(`Describing @${name}${ids.length > 1 ? ` (${done + 1} of ${ids.length})` : ""}…`);
+      try { const d = await api<{ images: LibraryImage[] }>(base, { action: "describe", id }); apply(d.images, ids.length === 1 ? id : undefined); done++; }
+      catch (e) { onError(`@${name}: ${(e as Error).message}`); }
+    }
+    setProgress(done ? `${done} asset${done === 1 ? "" : "s"} described. Check each profile and correct anything wrong.` : "");
+    setBusy(false);
+  };
   return <WorkspaceTabs label="Project asset tools" disabled={busy} tabs={[
-    {id:"library",label:"Image library",description:"Upload and organise project assets",icon:<Images size={19}/>,content:<ImageLibraryView cid={cid} images={images} selectedId={selected} busy={busy} progress={progress} onSelect={setSelected} onFiles={f=>void upload(f)} onSave={(id,d)=>act({action:"update",id,...d})} onRemove={id=>void act({action:"remove",id})}/>},
+    {id:"library",label:"Image library",description:"Upload and organise project assets",icon:<Images size={19}/>,content:<ImageLibraryView cid={cid} images={images} selectedId={selected} busy={busy} progress={progress} onSelect={setSelected} onFiles={f=>void upload(f)} onSave={(id,d)=>act({action:"update",id,...d})} onRemove={id=>void act({action:"remove",id})} onDescribe={id=>void describe([id])} onDescribeAll={ids=>void describe(ids)} onProfileSave={(id,d)=>act({action:"profile-save",id,...d})}/>},
     {id:"generator",label:"Reference sheet generator",description:"Create consistent visual reference boards",icon:<Sparkles size={19}/>,content:<ReferenceSheetGenerator embedded key={base} cid={cid} pid={commissionId} onSaved={i=>{apply([...images,i],i.id);setProgress("Reference sheet saved to Project Assets.")}}/>},
     ...(written!==undefined?[{id:"written",label:"Written sheets",description:"Character, location and prop descriptions",icon:<FileText size={19}/>,content:written}]:[])
   ]}/>;

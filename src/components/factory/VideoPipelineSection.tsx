@@ -2,7 +2,8 @@
 import { downloadAssets, downloadText, saveBlob } from "./asset-downloads";
 import { clipRanges, parseClips } from "@/lib/factory/video-segments";
 import { CREATIVE_SKILLS, TECHNICAL_SKILL_SLOTS } from "@/lib/factory/creative-skills";
-import { VIDEO_SKILLS, videoTargetOf } from "@/lib/factory/video-prompt-skills";
+import { VIDEO_SKILLS } from "@/lib/factory/video-prompt-skills";
+import { VideoAgentPicker, savedTarget } from "./VideoAgentPicker";
 import { ClipTechnical } from "./ClipTechnical";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { useState } from "react";
@@ -103,11 +104,11 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
   const [downloading,setDownloading]=useState(false);
   const [aspectRatio, setAspectRatio] = useState(p?.aspectRatio ?? "16:9");
   const [assetIds, setAssetIds] = useState<string[]>(p?.technical?.assetIds || []);
-  const [videoTarget, setVideoTarget] = useState<VideoTarget>(videoTargetOf(p?.technical?.videoTarget));
+  const [videoTarget, setVideoTarget] = useState<VideoTarget | "">(savedTarget(p?.technical?.videoTarget));
   const [running, setRunning] = useState<PipelineStage | null>(null);
   const selection = images.filter(i => assetIds.includes(i.id)).map(i => i.id);
   const selectedChanged = JSON.stringify(p?.technical?.assetIds || []) !== JSON.stringify(selection);
-  const targetChanged = !!p?.technical && (p.technical.videoTarget !== videoTarget || !p.technical.skillVersion?.startsWith(VIDEO_SKILLS[videoTarget].version));
+  const targetChanged = !!p?.technical && (!videoTarget || p.technical.videoTarget !== videoTarget || !p.technical.skillVersion?.startsWith(VIDEO_SKILLS[videoTarget].version));
   const settingsChanged = !!p && (p.duration !== duration || p.aspectRatio !== aspectRatio || !!p.segmented!==segmented);
   const ready = !!plan?.script;
   const creativeStarted=!!(p?.story||p?.scene||p?.voice);
@@ -115,7 +116,7 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
   async function generate(stage: PipelineStage, references = selection) {
     if(!window.confirm("Generate or regenerate this stage? AI drafting may incur costs. Upstream changes invalidate downstream drafts."))return;
     setRunning(stage);
-    try { await onSave("pipeline-generate", { stage, duration, aspectRatio, segmented, assetIds: references, videoTarget }); } finally { setRunning(null); }
+    try { await onSave("pipeline-generate", { stage, duration, aspectRatio, segmented, assetIds: references, ...(videoTarget ? { videoTarget } : {}) }); } finally { setRunning(null); }
   }
   async function accept(stage: PipelineStage, entry: PipelineEntry, text: string) {
     if (await onSave("pipeline-accept", { stage, revision: entry.revision, text, ...(stage === "technical" ? {assetIds: selection, videoTarget} : {}) })) setOpen(stage === "info" ? "story" : stage==="story"?"scene":stage==="scene"?"voice":stage==="voice"?"beats":"technical");
@@ -168,10 +169,11 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
           </>}
           {s.id === "voice" && entry?.accepted && plan && <VoiceReference key={entry.revision} cid={cid} plan={plan}/>}
           {clipStage && <AgentPopout slot={s.slot}/>}
-          {s.id === "technical" && !clipStage && <AgentPopout key={videoTarget} slot={TECHNICAL_SKILL_SLOTS[videoTarget]}/>}
-          {s.id === "technical" && !p?.segmented && <div className="w-stack"><fieldset className="w-stack"><legend>Select target video model</legend><label><input type="radio" name="video-target" checked={videoTarget==="seedance-2.5"} disabled={busy} onChange={()=>setVideoTarget("seedance-2.5")}/> Seedance 2.5 — Shotcaller V2</label><label><input type="radio" name="video-target" checked={videoTarget==="magi-2"} disabled={busy} onChange={()=>setVideoTarget("magi-2")}/> MAGI-2 — Magicut V1</label></fieldset>{targetChanged && <p className="f-callout">Video target changed. Regenerate before accepting.</p>}<h4>Select project assets</h4><p className="f-small">Select all relevant references. Only selected references may appear in the technical prompt. Attach the actual files separately in the video tool.</p>{images.length === 0 && <p className="f-small">No project images uploaded yet. You can generate without image references.</p>}<div className="w-pipeline-assets">{images.map(i => <label className="w-pipeline-asset" key={i.id}><input type="checkbox" checked={selection.includes(i.id)} disabled={busy} onChange={e => setAssetIds(old => e.target.checked ? [...old,i.id] : old.filter(id => id !== i.id))}/>{/* eslint-disable-next-line @next/next/no-img-element */}<img loading="lazy" src={`/api/factory/video-images/${cid}/${i.commissionId}/file/${i.id}`} alt={i.title || i.name}/><span><strong>{i.title || i.name}</strong><small>{i.category || "Uncategorised"} · @{i.name}{selection.includes(i.id) ? " → @Image"+(selection.indexOf(i.id)+1) : ""}</small></span></label>)}</div><div className="w-actions"><button type="button" className="f-button secondary" disabled={downloading||!selection.length} onClick={()=>void pack(false)}>Download selected references ZIP</button><button type="button" className="f-button secondary" disabled={downloading||!p?.technical?.accepted||!p.beats?.accepted||selectedChanged||targetChanged||settingsChanged} onClick={()=>void pack(true)}>Download production package ZIP</button></div>{downloadError&&<p role="alert">{downloadError}</p>}{selectedChanged && entry && <p className="f-callout">Asset selection changed. Regenerate before accepting.</p>}</div>}
+          {s.id === "technical" && !clipStage && <VideoAgentPicker value={videoTarget} disabled={busy} onChange={setVideoTarget}/>}
+          {s.id === "technical" && !clipStage && videoTarget && <AgentPopout key={videoTarget} slot={TECHNICAL_SKILL_SLOTS[videoTarget]}/>}
+          {s.id === "technical" && !p?.segmented && <div className="w-stack">{targetChanged && videoTarget && <p className="f-callout">Video production agent changed. Regenerate before accepting.</p>}<h4>Select project assets</h4><p className="f-small">Select all relevant references. Only selected references may appear in the technical prompt. Attach the actual files separately in the video tool.</p>{images.length === 0 && <p className="f-small">No project images uploaded yet. You can generate without image references.</p>}<div className="w-pipeline-assets">{images.map(i => <label className="w-pipeline-asset" key={i.id}><input type="checkbox" checked={selection.includes(i.id)} disabled={busy} onChange={e => setAssetIds(old => e.target.checked ? [...old,i.id] : old.filter(id => id !== i.id))}/>{/* eslint-disable-next-line @next/next/no-img-element */}<img loading="lazy" src={`/api/factory/video-images/${cid}/${i.commissionId}/file/${i.id}`} alt={i.title || i.name}/><span><strong>{i.title || i.name}</strong><small>{i.category || "Uncategorised"} · @{i.name}{selection.includes(i.id) ? " → @Image"+(selection.indexOf(i.id)+1) : ""}</small></span></label>)}</div><div className="w-actions"><button type="button" className="f-button secondary" disabled={downloading||!selection.length} onClick={()=>void pack(false)}>Download selected references ZIP</button><button type="button" className="f-button secondary" disabled={downloading||!p?.technical?.accepted||!p.beats?.accepted||selectedChanged||targetChanged||settingsChanged} onClick={()=>void pack(true)}>Download production package ZIP</button></div>{downloadError&&<p role="alert">{downloadError}</p>}{selectedChanged && entry && <p className="f-callout">Asset selection changed. Regenerate before accepting.</p>}</div>}
           {settingsChanged && s.id === "info" && <p className="f-callout">Production settings changed. Regenerate project information before continuing.</p>}
-          {!creative&&!(s.id==="technical"&&p?.segmented)&&<div><button type="button" className="f-button" disabled={busy || !!running || !validDuration} onClick={() => void generate(s.id)}><Sparkles size={15}/> {running === s.id ? "Generating…" : entry ? "Regenerate " + s.title.toLowerCase() : s.button}</button></div>}
+          {!creative&&!(s.id==="technical"&&p?.segmented)&&<div><button type="button" className="f-button" disabled={busy || !!running || !validDuration || (s.id==="technical" && !videoTarget)} onClick={() => void generate(s.id)}><Sparkles size={15}/> {running === s.id ? "Generating…" : entry ? "Regenerate " + s.title.toLowerCase() : s.button}</button></div>}
           {entry && !(s.id==="technical"&&p?.segmented) && <Output key={entry.revision} entry={entry} stage={s.id} segmentedDuration={p?.segmented?p.duration:undefined} busy={busy} allowAccept={!settingsChanged && !(s.id === "technical" && (selectedChanged || targetChanged))} onAccept={text => void accept(s.id,entry,text)}/>}
         </div>}
       </section>};

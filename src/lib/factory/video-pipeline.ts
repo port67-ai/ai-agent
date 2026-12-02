@@ -31,7 +31,7 @@ function selected(images: VideoImage[], value: unknown) {
   if (!Array.isArray(value) || value.some(x => typeof x !== "string") || new Set(value).size !== value.length) throw new Error("Choose valid project assets");
   return value.map(id => { const asset = images.find(i => i.id === id); if (!asset) throw new Error("A selected asset is no longer available in this project"); return asset; });
 }
-const metadata = (images: VideoImage[]) => images.map(i => ({ id: i.id, name: i.name, title: i.title || i.name, category: i.category || "Uncategorised", description: i.description }));
+const metadata = (images: VideoImage[]) => images.map(i => ({ id: i.id, name: i.name, title: i.title || i.name, category: i.category || "Uncategorised", description: i.description, ...(i.profile?.locks ? { locks: i.profile.locks } : {}) }));
 function checkText(stage: PipelineStage, text: string, assets: VideoImage[]) {
   if (stage === "info") for (const tag of ["BRAND_CONTEXT", "COMMISSION_BRIEF", "AUDIENCE_PSYCHOLOGY", "CREATIVE_SEED_AND_ASSETS"]) {
     if (!text.includes("<" + tag + ">") || !text.includes("</" + tag + ">")) throw new Error("Project information must include all four labelled blocks");
@@ -83,6 +83,8 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   const previous = clip ? p?.technicalClips?.[String(clipIndex)] : p?.technical;
   const assets = stage === "technical" || mediaStage
     ? selected(images, d.assetIds ?? (mediaStage ? p?.[stage]?.assetIds : previous?.assetIds) ?? []) : [];
+  // CHG-0146: the producer chooses the video production agent for every technical prompt; there is no silent default.
+  if (stage === "technical" && d.action === "pipeline-generate" && d.videoTarget !== "magi-2" && d.videoTarget !== "seedance-2.5") throw new Error("Choose the video production agent, MAGI-2 or Seedance 2.5, before generating the technical prompt");
   const target = videoTargetOf(d.videoTarget ?? previous?.videoTarget);
   const skill = VIDEO_SKILLS[target];
   if (stage === "technical" && d.action === "pipeline-generate" && ((clip?5:spec.duration) < 4 || assets.length > (target === "seedance-2.5" ? 9 : 10) || (target === "magi-2" && ((clip?5:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("Selected skill requires at least 4 seconds, supported aspect ratio and reference count; MAGI-2 is conservatively limited to 4–30 seconds and 16:9 or 9:16.");
