@@ -71,6 +71,20 @@
 .w-blocks { list-style: none; margin: 6px 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .w-block { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #dfe3dc; border-radius: 6px; padding: 3px 8px; background: #fff; font-size: 12px; cursor: help; }
 .w-block code { font-weight: 600; }
+/* CHG-0146: video production agent choice and script asset picker */
+.w-agentpick { border: 1px solid var(--f-line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.w-agentpick legend { font-weight: 700; padding: 0 4px; }
+.w-agentpick-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.w-agentpick-option { text-align: left; border: 1px solid var(--f-line); background: #fff; border-radius: 10px; padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.w-agentpick-option strong { font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.w-agentpick-option small { color: var(--f-muted); font-size: 12px; }
+.w-agentpick-option.selected { border-color: var(--f-accent, #b66c37); background: #fff6f2; box-shadow: inset 0 0 0 1px var(--f-accent, #b66c37); }
+.w-agentpick-option:disabled { cursor: not-allowed; opacity: .6; }
+.w-scriptassets { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.w-scriptasset { display: grid; grid-template-columns: auto 56px 1fr; gap: 8px; align-items: center; border: 1px solid var(--f-line); border-radius: 8px; padding: 6px 8px; background: #fff; cursor: pointer; }
+.w-scriptasset img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
+.w-scriptasset span { display: flex; flex-direction: column; font-size: 12px; overflow-wrap: anywhere; }
+.w-scriptasset small { color: var(--f-muted); }
 .w-block-insert { padding: 2px 8px; font-size: 12px; min-height: 0; }
 .w-block:focus-visible { outline: 2px solid #1072ba; outline-offset: 2px; }
 .w-block-tip { display: none; position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; width: min(320px, 80vw); flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 6px; background: #17477e; color: #fff; font-size: 12px; line-height: 1.4; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
@@ -196,3 +210,7 @@
 
 /* CHG-0134: compact label-only tabs and standard action sizing */
 .w-workspace-tabbar>button,.w-page .w-tabs[role="tablist"]>button[role="tab"]{font-size:12px;min-height:34px;padding:7px 11px;white-space:nowrap;max-width:none;gap:4px;color:#34434d!important}.w-workspace-tabbar strong{font-size:inherit}.w-workspace-tabbar>button[aria-selected=true],.w-page .w-tabs[role="tablist"]>button[aria-selected=true]{background:#e1e4e3;color:#a94628!important;border-bottom-color:var(--f-accent,#ec7654)}.w-workspace-tabbar>button:focus-visible,.w-page .w-tabs[role="tablist"]>button:focus-visible{outline:2px solid var(--f-accent,#ec7654);outline-offset:-3px}.w-workspace-tabbar>button:disabled,.w-page .w-tabs[role="tablist"]>button[role="tab"]:disabled{color:#858b8d!important}.w-page .f-button:not([role="tab"]),.w-page .f-button.small:not([role="tab"]){font-size:10px;padding:9px 12px;gap:10px;min-height:0;line-height:1.5;white-space:normal}.w-page .f-button:not([role="tab"]) svg{flex-shrink:0}.w-inline-create .f-button{align-self:flex-end}.w-page .w-tabs[role="tablist"]{flex-wrap:nowrap}@media(max-width:700px){.w-workspace-tabbar>button,.w-page .w-tabs[role="tablist"]>button[role="tab"]{padding:7px 9px}}
+/* CHG-0147: detailed asset profile */
+.w-profile { border-top: 1px solid var(--f-line); margin-top: 12px; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.w-profile-ok { color: #2f7d4f; font-weight: 600; }
+.w-profile-missing { color: #a3542a; }

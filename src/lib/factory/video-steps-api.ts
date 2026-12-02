@@ -13,7 +13,7 @@ import { effectivePrompt } from "./agent-settings";
 import { STEP_SLOT, instructionText, narrativeBrief, templateDef, type VideoStep } from "./video-steps";
 import { addChat, addReference, acceptReference, acceptSheet, addSheet, findPlan, planFor, removeReference, removeSheet, savePrompts, saveScript, storeParsed, updateReference, updateSheet } from "./video-steps-commands";
 import { runVideoStep, videoWorkspace } from "./video-steps-run";
-import { imagesOf } from "./video-images";
+import { MAX_SCRIPT_ASSETS, imagesOf, scriptAssetIds } from "./video-images";
 import { renderVoiceReference } from "./video";
 import { handlePipeline, pipelineIsCurrent } from "./video-pipeline";
 
@@ -22,6 +22,9 @@ import { handlePipeline, pipelineIsCurrent } from "./video-pipeline";
 //   GET  video/:customerId/:commissionId/:generation
 //   POST video/:customerId/:commissionId/:generation  {action: reference-add | reference-update | reference-remove | reference-accept | script-save |
 //        sheet-add | sheet-update | sheet-remove | sheet-accept | prompts-save | generate {step, instruction?, template?}}
+/** Pictures of the selected project assets sent with the script and sheets calls (CHG-0146): at most six, each up to 3.5 MB, so every provider accepts them. */
+const MAX_PICTURES = 6;
+const PICTURE_MAX_BYTES = 3.5 * 1024 * 1024;
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 export const isVideoRoute = (path: string[]) => path[0] === "video";
 export const isVoiceReferenceUpload = (request: Request, path: string[]) =>
@@ -131,8 +134,22 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   if (action === "generate") {
     const step = data.step as VideoStep;
     if (!STEPS.includes(step)) throw new Error("Unknown step");
-    const existing = findPlan(await repository.read(ws), commissionId, generation);
-    if ((step === "sheets" || step === "prompts") && !existing?.script) throw new Error("Save a script first. This step is written from it.");
+    const snapshot = await repository.read(ws);
+    const existing = findPlan(snapshot, commissionId, generation);
+    const library = imagesOf(snapshot, commissionId);
+    // CHG-0146: the project assets the script and sheets are written about. The script uses the producer's selection (or the saved one);
+    // sheets use the saved script's selection, or without a script every person, product, location and prop image.
+    const featuredIds = step === "script" ? scriptAssetIds(snapshot, commissionId, data.assetIds ?? existing?.script?.assetIds)
+      : step === "sheets" ? (existing?.script?.assetIds?.length ? existing.script.assetIds.filter((id) => library.some((i) => i.id === id)) : library.filter((i) => i.category !== "Scene").slice(0, MAX_SCRIPT_ASSETS).map((i) => i.id))
+      : [];
+    if (step === "prompts" && !existing?.script) throw new Error("Save a script first. This step is written from it.");
+    if (step === "sheets" && !existing?.script && !featuredIds.length) throw new Error("Upload a project asset or save a script first. Sheets are written from them.");
+    const featured = featuredIds.map((id) => library.find((i) => i.id === id)!);
+    const pictures: { name: string; mime: string; base64: string }[] = [];
+    for (const i of featured) {
+      if (pictures.length >= MAX_PICTURES || i.bytes > PICTURE_MAX_BYTES) continue;
+      try { pictures.push({ name: i.name, mime: i.mime, base64: (await getImage(i.storageKey)).toString("base64") }); } catch { /* described in words only */ }
+    }
     if (step === "script" && data.template !== undefined && data.template !== "custom" && !templateDef(String(data.template))) throw new Error("Choose a template");
     const instruction = instructionText(data.instruction);
     const creative = step === "script" && "creativeBrief" in data ? narrativeBrief(data) : undefined;
@@ -142,15 +159,16 @@ export async function handleVideo(request: Request, path: string[], a: Principal
     const deps: Deps = testHooks.deps ? base : { ...base, enabled: () => process.env.PORT67_SYNTHESIS_ENABLED === "true" };
     const body = (await effectivePrompt(repository, STEP_SLOT[step])).body;
     const revising = step === "script" && !!instruction && !!existing?.script && data.template === undefined;
-    const images = imagesOf(await repository.read(ws), commissionId).map((i) => ({ name: i.name, description: i.description, title: i.title, category: i.category }));
-    const { parsed, model } = await runVideoStep(repository, { customer, commission, generation, plan: existing, dossier, images, style:styleOf(await repository.read(ws),commissionId), step, instruction: instruction || undefined, template: data.template as string | undefined, creative, revision }, actor, deps, body);
+    const images = library.map((i) => ({ name: i.name, description: i.description, title: i.title, category: i.category, locks: i.profile?.locks }));
+    const { parsed, model } = await runVideoStep(repository, { customer, commission, generation, plan: existing, dossier, images, style:styleOf(snapshot,commissionId), step, instruction: instruction || undefined, template: data.template as string | undefined, creative, revision,
+      featured: featured.map((i) => ({ name: i.name, description: i.description, title: i.title, category: i.category, profile: i.profile })), pictures }, actor, deps, body);
     let draft: unknown = null;
     const plan = await repository.mutate(ws, (db) => {
       const p = planFor(db, commissionId, generation, actor);
       if ((step === "sheets" || step === "prompts") && p.script?.savedAt !== existing?.script?.savedAt) throw new Error("The saved script changed during generation. Try again.");
       if (parsed.step === "script") {
         addChat(p, instruction || (creative ? "Develop creative narrative" : `New script from the ${data.template === "custom" || !data.template ? "custom" : data.template + " second"} template`), parsed.notes || (revising ? "Revised." : "Drafted."), actor);
-        draft = creative ? { title: creative.title, creativeBrief: creative.creativeBrief, narrative: parsed.narrative, notes: parsed.notes } : { title: parsed.title, shots: parsed.shots, notes: parsed.notes };
+        draft = creative ? { title: creative.title, creativeBrief: creative.creativeBrief, narrative: parsed.narrative, notes: parsed.notes, assetIds: featuredIds } : { title: parsed.title, shots: parsed.shots, notes: parsed.notes };
       } else storeParsed(p, parsed, model, actor);
       return p;
     });
@@ -163,7 +181,7 @@ export async function handleVideo(request: Request, path: string[], a: Principal
     else if (action === "reference-update") updateReference(p, data.id, data, actor);
     else if (action === "reference-remove") removeReference(p, data.id, actor);
     else if (action === "reference-accept") acceptReference(p, data.id, data.accepted, actor);
-    else if (action === "script-save") saveScript(p, data, actor);
+    else if (action === "script-save") saveScript(p, data, actor, scriptAssetIds(db, commissionId, data.assetIds));
     else if (action === "sheet-add") addSheet(p, data, actor);
     else if (action === "sheet-update") updateSheet(p, data.id, data, actor);
     else if (action === "sheet-remove") removeSheet(p, data.id, actor);

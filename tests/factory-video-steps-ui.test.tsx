@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PromptsSection, ReferencesSection, ScriptSection, SheetsSection } from "../src/components/factory/VideoStepsSections";
+import { PromptsSection, ReferencesSection, ScriptAssets, ScriptSection, SheetsSection } from "../src/components/factory/VideoStepsSections";
+import { VideoAgentPicker } from "../src/components/factory/VideoAgentPicker";
 import type { VideoPlan } from "../src/lib/factory/model";
 
 // Video steps sections (CHG-0115): static render checks.
@@ -43,7 +44,11 @@ assert.match(noScript, /Only the saved script is used/);
 const sheets = renderToStaticMarkup(<SheetsSection plan={plan} {...p} />);
 assert.match(sheets, /Small brick bakery/);
 assert.match(sheets, /AI draft, not accepted/);
-assert.match(renderToStaticMarkup(<SheetsSection plan={{ ...plan, script: undefined }} {...p} />), /Save a script first\./);
+assert.match(renderToStaticMarkup(<SheetsSection plan={{ ...plan, script: undefined }} {...p} />), /Upload a project asset or save a script first\./);
+// CHG-0146: with project assets uploaded, sheets can be drafted before a script exists.
+const fromAssets = renderToStaticMarkup(<SheetsSection plan={{ ...plan, script: undefined }} {...p} assetCount={2} />);
+assert.match(fromAssets, /Draft sheets from the project assets/);
+assert.doesNotMatch(fromAssets, /Upload a project asset or save a script first/);
 
 const prompts = renderToStaticMarkup(<PromptsSection plan={plan} {...p} />);
 assert.match(prompts, /Copy everything/);
@@ -51,4 +56,22 @@ assert.match(prompts, /Copy shot 1/);
 assert.match(prompts, /Regenerate prompts/);
 assert.match(prompts, /The script was saved after these prompts were generated/);
 assert.doesNotMatch(renderToStaticMarkup(<PromptsSection plan={{ ...plan, script: { ...plan.script!, savedAt: "2026-11-25T08:00:00Z" } }} {...p} />), /saved after these prompts/);
+// CHG-0146: the script picks its project assets; the video production agent is an explicit choice.
+const lib = [{ id: "i1", commissionId: "c1", name: "bottle", title: "Eau de Parfum", category: "Product" as const, description: "Clear liquid", mime: "image/png" as const, bytes: 1, uploadedAt: "t", uploadedBy: "a" }];
+const picker = renderToStaticMarkup(<ScriptAssets cid="cust" images={lib} value={["i1"]} onChange={() => {}} disabled={false} />);
+assert.match(picker, /<legend>Project assets in this script<\/legend>/);
+assert.match(picker, /1 selected/);
+assert.match(picker, /<input type="checkbox" checked=""\/>/);
+assert.match(picker, /Product · @bottle/);
+assert.match(picker, /No detailed profile/);
+assert.match(renderToStaticMarkup(<ScriptAssets cid="cust" images={[{ ...lib[0], profile: { detail: "Clear glass", filming: "", locks: "", unknowns: "", source: "ai", by: "a", at: "t" } }]} value={[]} onChange={() => {}} disabled={false} />), /title="Clear glass">Detailed profile</);
+assert.match(renderToStaticMarkup(<ScriptAssets cid="cust" images={[]} value={[]} onChange={() => {}} disabled={false} />), /Upload the product, people and places in Project assets first/);
+assert.match(renderToStaticMarkup(<ScriptSection plan={plan} {...p} cid="cust" images={lib} />), /Project assets in this script/);
+const none = renderToStaticMarkup(<VideoAgentPicker value="" onChange={() => {}} />);
+assert.match(none, /role="radio" aria-checked="false"[^>]*><strong> MAGI-2<\/strong>/);
+assert.match(none, /Seedance 2\.5/);
+assert.match(none, /Choose MAGI-2 or Seedance 2\.5 to continue\./);
+const magi = renderToStaticMarkup(<VideoAgentPicker value="magi-2" onChange={() => {}} />);
+assert.match(magi, /aria-checked="true" class="w-agentpick-option selected"/);
+assert.doesNotMatch(magi, /to continue/);
 console.log("video-steps-ui: all assertions passed");

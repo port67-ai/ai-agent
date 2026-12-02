@@ -1,7 +1,7 @@
 import type { BrandIntelVersion, Commission, CustomerAccount, Generation, PipelineEntry, ProjectStyleReference, VideoPlan } from "./model";
 import { GENERATIONS, INPUTS, MAX_ANSWER, generationDef } from "./commissions";
 import { DOSSIER_SECTION } from "./prompt-variables";
-import { scriptText } from "./video-steps";
+import { lockLine, scriptText } from "./video-steps";
 import { styleContext } from "./style-reference";
 
 // The values behind the prompt variables (CHG-0143, CHG-0144). Server side. Each function returns a value for every variable a step can use,
@@ -91,7 +91,7 @@ ${parts.filter(([, t]) => t).map(([h, t]) => `${h}:\n${t}`).join("\n\n")}
 
 export type StepCtx = {
   customer: CustomerAccount; commission: Commission; generation: Generation; dossier?: BrandIntelVersion; plan?: VideoPlan;
-  images?: { name: string; description: string; title?: string; category?: string }[]; style?: ProjectStyleReference;
+  images?: { name: string; description: string; title?: string; category?: string; locks?: string; profile?: { locks?: string } }[]; style?: ProjectStyleReference;
 };
 const NOT_YET = "(not accepted yet)";
 /** Everything the audience agent and the video steps can be given: the account, dossier and answers above, the age group, and the video work so far. */
@@ -112,7 +112,7 @@ export function stepValues(x: StepCtx): Record<string, string> {
     accepted_references: refs.length ? refs.map((r) => `- ${r.title}: palette ${r.palette || "n/a"}; composition ${r.composition || "n/a"}; camera ${r.camera || "n/a"}; look ${r.film || "n/a"}; lens ${r.lens || "n/a"}${r.why ? `; why: ${r.why}` : ""}`).join("\n") : "(none accepted yet)",
     approved_script: plan?.script ? scriptText(plan.script) : "(no script saved)",
     accepted_sheets: sheets.length ? sheets.map((s) => `- [${s.kind}] ${s.name}: ${s.description}${s.details ? ` Details: ${s.details}` : ""}`).join("\n") : "(none accepted yet)",
-    image_library: x.images?.length ? x.images.map((i) => `- @${i.name}${i.category ? ` [${i.category}]` : ""}${i.title ? ` (${i.title})` : ""}${i.description ? `: ${i.description}` : ""}`).join("\n") : "(none uploaded)",
+    image_library: x.images?.length ? x.images.map((i) => `- @${i.name}${i.category ? ` [${i.category}]` : ""}${i.title ? ` (${i.title})` : ""}${i.description ? `: ${i.description}` : ""}${lockLine(i)}`).join("\n") : "(none uploaded)",
     project_information: accepted(pipe?.info), story_bible: accepted(pipe?.story), scenecraft: accepted(pipe?.scene),
     voicesheet: accepted(pipe?.voice), director_beats: accepted(pipe?.beats),
   };

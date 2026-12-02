@@ -82,9 +82,31 @@ export function ReferencesSection({ plan, busy, generating, onSave, onGenerate }
 }
 
 // ---------------- Scripting ----------------
-export type ScriptSeed = { title: string; creativeBrief: string; narrative: string };
-export function ScriptSection({ plan, seed, busy, generating, onSave, onGenerate, hideHistory = false }: Props & { seed?: ScriptSeed; hideHistory?: boolean }) {
+export type ScriptSeed = { title: string; creativeBrief: string; narrative: string; assetIds?: string[] };
+const MAX_SCRIPT_ASSETS = 8;
+/** CHG-0146: choose the project assets the script is about. Their pictures and descriptions go to the AI so the script names the real, branded items. */
+export function ScriptAssets({ cid, images, value, onChange, disabled }: { cid: string; images: LibraryImage[]; value: string[]; onChange: (ids: string[]) => void; disabled: boolean }) {
+  const known = value.filter((id) => images.some((i) => i.id === id));
+  return (
+    <fieldset className="w-stack">
+      <legend>Project assets in this script</legend>
+      {images.length === 0 ? <p className="f-callout">No project assets yet. Upload the product, people and places in Project assets first, so the script describes the real items.</p> : <>
+        <p className="f-small">Tick the assets this story is about, up to {MAX_SCRIPT_ASSETS}. The AI sees their pictures, descriptions and detailed profiles, describes them exactly by @name, and uses their filming notes for camera, light, colour and setting. {known.length} selected.</p>
+        {images.some((i) => !i.profile) && <p className="f-small">Assets marked &quot;No detailed profile&quot; can be described with AI in Project assets first, for a more specific script.</p>}
+        <div className="w-scriptassets">{images.map((i) => {
+          const on = known.includes(i.id);
+          return <label key={i.id} className="w-scriptasset"><input type="checkbox" checked={on} disabled={disabled || (!on && known.length >= MAX_SCRIPT_ASSETS)} onChange={(e) => onChange(e.target.checked ? [...known, i.id] : known.filter((x) => x !== i.id))} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/factory/video-images/${cid}/${i.commissionId}/file/${i.id}`} alt={i.title || i.name} loading="lazy" />
+            <span><strong>{i.title || i.name}</strong><small>{i.category || "Uncategorised"} · @{i.name}</small>{i.profile ? <small className="w-profile-ok" title={i.profile.detail}>Detailed profile</small> : <small className="w-profile-missing">No detailed profile</small>}</span></label>;
+        })}</div>
+      </>}
+    </fieldset>
+  );
+}
+export function ScriptSection({ plan, seed, busy, generating, onSave, onGenerate, hideHistory = false, cid = "", images = [] }: Props & { seed?: ScriptSeed; hideHistory?: boolean; cid?: string; images?: LibraryImage[] }) {
   const saved = plan?.script;
+  const [assetIds, setAssetIds] = useState<string[]>(seed?.assetIds ?? saved?.assetIds ?? []);
   const [title, setTitle] = useState(seed?.title ?? saved?.title ?? "");
   const [creativeBrief, setCreativeBrief] = useState(seed?.creativeBrief ?? saved?.creativeBrief ?? (saved ? scriptText(saved) : ""));
   const [narrative, setNarrative] = useState(seed?.narrative ?? saved?.narrative ?? "");
@@ -96,14 +118,15 @@ export function ScriptSection({ plan, seed, busy, generating, onSave, onGenerate
       <Agent slot="synthesis:video-script" />
       <p className="f-small">Describe the story, themes, feelings and expectations in your own words. The AI develops a cinematic narrative; shot planning happens in Video generation.</p>
       {saved && !saved.narrative && <p className="f-callout">Your existing timed script remains saved. Its text is available in the creative brief; approving a new narrative replaces it.</p>}
-      <form className="f-form-grid w-onecol" onSubmit={async e => { e.preventDefault(); await onSave("script-save", { title, creativeBrief, narrative }); }}>
+      <form className="f-form-grid w-onecol" onSubmit={async e => { e.preventDefault(); await onSave("script-save", { title, creativeBrief, narrative, assetIds }); }}>
         <Field label="Script title"><input value={title} required maxLength={120} disabled={locked} onChange={e => setTitle(e.target.value)} /></Field>
         <Field label="Story, themes and creative expectations"><textarea rows={12} required maxLength={12000} disabled={locked} value={creativeBrief} onChange={e => setCreativeBrief(e.target.value)} placeholder="Describe or dictate the story you want to tell…" /></Field>
-        <div><button type="button" className="f-button" disabled={locked || !title.trim() || !creativeBrief.trim()} onClick={() => onGenerate("script", { title, creativeBrief })}><Sparkles size={15} /> {generating ? "Developing…" : "Develop script with AI"}</button></div>
+        <ScriptAssets cid={cid} images={images} value={assetIds} onChange={setAssetIds} disabled={locked} />
+        <div><button type="button" className="f-button" disabled={locked || !title.trim() || !creativeBrief.trim()} onClick={() => onGenerate("script", { title, creativeBrief, assetIds })}><Sparkles size={15} /> {generating ? "Developing…" : "Develop script with AI"}</button></div>
         <Field label="Developed script"><textarea rows={18} maxLength={20000} disabled={locked} value={narrative} onChange={e => setNarrative(e.target.value)} placeholder="Review and edit the developed cinematic narrative here." /></Field>
         <details className="w-dropdown"><summary>Revise with AI</summary>
           <Field label="Revision instruction"><textarea rows={3} maxLength={1000} disabled={locked} value={instruction} onChange={e => setInstruction(e.target.value)} /></Field>
-          <button type="button" className="f-button" disabled={locked || !title.trim() || !creativeBrief.trim() || !narrative.trim() || !instruction.trim()} onClick={() => onGenerate("script", { title, creativeBrief, narrative, instruction })}>Revise with AI</button>
+          <button type="button" className="f-button" disabled={locked || !title.trim() || !creativeBrief.trim() || !narrative.trim() || !instruction.trim()} onClick={() => onGenerate("script", { title, creativeBrief, narrative, instruction, assetIds })}>Revise with AI</button>
         </details>
         <div><button className="f-button" disabled={locked || !title.trim() || !creativeBrief.trim() || !narrative.trim()}>Save script</button>{saved && <span className="f-small"> Saved {stamp(saved.savedAt)} by {saved.savedBy}.</span>}</div>
         <p className="f-small">Only the saved script is used in later stages. AI drafts do not replace it until you save.</p>
@@ -125,7 +148,7 @@ function SheetForm({ initial, busy, submit, cancel, label }: { initial?: VideoSh
     </form>
   );
 }
-export function SheetsSection({ plan, busy, generating, onSave, onGenerate }: Props) {
+export function SheetsSection({ plan, busy, generating, onSave, onGenerate, assetCount = 0 }: Props & { assetCount?: number }) {
   const [editing, setEditing] = useState("");
   const sheets = plan?.sheets || [];
   return (
@@ -133,10 +156,10 @@ export function SheetsSection({ plan, busy, generating, onSave, onGenerate }: Pr
       <section className="f-panel" aria-labelledby="vs-sheets">
         <div className="f-section-heading"><h3 id="vs-sheets">Written sheets</h3></div>
         <Agent slot="synthesis:video-sheets" />
-        <p className="f-small">A fixed written sheet for each person, product, location and prop, so they look the same in every shot. The AI drafts them from the saved script; accept the ones you want. Only accepted sheets go forward to video generation.</p>
+        <p className="f-small">A fixed written sheet for each person, product, location and prop, so they look the same in every shot. The AI drafts them from the pictures and descriptions of your project assets, and from the saved script once there is one; accept the ones you want. Only accepted sheets go forward to video generation.</p>
         <div className="w-generate">
-          <GenButton label="Draft sheets from the script" busy={busy} generating={generating} disabled={!plan?.script} onClick={() => onGenerate("sheets")} />
-          {!plan?.script && <span className="f-small">Save a script first.</span>}
+          <GenButton label={plan?.script ? "Draft sheets from the assets and script" : "Draft sheets from the project assets"} busy={busy} generating={generating} disabled={!plan?.script && !assetCount} onClick={() => onGenerate("sheets")} />
+          {!plan?.script && !assetCount && <span className="f-small">Upload a project asset or save a script first.</span>}
         </div>
         {SHEET_KINDS.map((k) => {
           const rows = sheets.filter((s) => s.kind === k.key);

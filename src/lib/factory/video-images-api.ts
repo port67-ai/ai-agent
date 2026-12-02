@@ -6,16 +6,20 @@ import { CUSTOMERS_WORKSPACE } from "./customers";
 import { CUSTOMER_ID, findCustomer } from "./customers-commands";
 import { findCommission } from "./commissions-commands";
 import { COMMISSION_ID } from "./commissions-commands";
-import { IMAGE_LABEL, IMAGE_MAX_BYTES, attachImage, buildImage, findImage, imagesOf, newImageId, removeImage, sniffImage, updateImage } from "./video-images";
+import { IMAGE_LABEL, IMAGE_MAX_BYTES, attachImage, buildImage, clearProfile, findImage, imagesOf, newImageId, removeImage, saveProfile, sniffImage, updateImage } from "./video-images";
+import { describeAsset } from "./asset-profile";
+import { realDeps, type Deps } from "./brand-intel-run";
 import { deleteImage, getImage, imageKey, putImage } from "./video-image-store";
 import { videoWorkspace } from "./video-steps-run";
 
 // Project image library routes (CHG-0116). Producers and admins only. The library belongs to one project, not to an age group.
 //   GET  video-images/:customerId/:commissionId                       list
-//   POST video-images/:customerId/:commissionId                       {action: update {id, name?, description?} | remove {id}}
+//   POST video-images/:customerId/:commissionId                       {action: update {id, name?, description?} | remove {id} | describe {id} | profile-save {id, detail, filming, locks, unknowns} | profile-clear {id}}
 //   POST video-images/:customerId/:commissionId/upload?name&description   raw image body
 //   GET  video-images/:customerId/:commissionId/file/:imageId         the image, through this authorised route only
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+/** Test seam only: replaces the model call for Describe with AI. Never set in production code. */
+export const imageTestHooks: { deps?: Deps } = {};
 export const isVideoImageRoute = (path: string[]) => path[0] === "video-images";
 export const isVideoImageUpload = (request: Request, path: string[]) => request.method === "POST" && path[0] === "video-images" && path.length === 4 && (path[3] === "upload" || path[3] === "sheet-source");
 
@@ -44,8 +48,8 @@ export async function handleVideoImages(request: Request, path: string[], a: Pri
   if (a.demo) return json({ error: "Video steps are not available in the synthetic demo" }, 403);
   const [, cid, commissionId, sub, fileId] = path;
   if (!CUSTOMER_ID.test(cid || "") || !COMMISSION_ID.test(commissionId || "")) return json({ error: "Not found" }, 404);
-  findCustomer(await repository.read(CUSTOMERS_WORKSPACE), cid);
-  findCommission(await repository.read(`factory-commissions-${cid}`), commissionId);
+  const customer = findCustomer(await repository.read(CUSTOMERS_WORKSPACE), cid);
+  const commission = findCommission(await repository.read(`factory-commissions-${cid}`), commissionId);
   const ws = videoWorkspace(cid);
   const get = request.method === "GET";
 
@@ -55,9 +59,21 @@ export async function handleVideoImages(request: Request, path: string[], a: Pri
   if (path.length === 3) {
     if (get) return json({ images: view(imagesOf(await repository.read(ws), commissionId)) });
     const action = typeof data.action === "string" ? data.action : "";
+    // CHG-0147: Describe with AI reads the picture and saves a detailed asset profile the producer can then edit.
+    if (action === "describe") {
+      const image = findImage(await repository.read(ws), commissionId, data.id);
+      if (!image.storageKey.startsWith(`video-images/${cid}/${commissionId}/`)) throw new Error("Forbidden: file access");
+      const base = imageTestHooks.deps || realDeps(repository);
+      const deps: Deps = imageTestHooks.deps ? base : { ...base, enabled: () => process.env.PORT67_SYNTHESIS_ENABLED === "true" };
+      const { profile, model } = await describeAsset(repository, { workspaceId: ws }, customer, commission, image, await getImage(image.storageKey), a.subject, deps);
+      const db = await repository.mutate(ws, (d) => { saveProfile(d, commissionId, image.id, profile, a.subject, model); return d; });
+      return json({ images: view(imagesOf(db, commissionId)) });
+    }
     let removed: string | undefined;
     const db = await repository.mutate(ws, (d) => {
       if (action === "update") updateImage(d, commissionId, data.id, data);
+      else if (action === "profile-save") saveProfile(d, commissionId, data.id, data, a.subject);
+      else if (action === "profile-clear") clearProfile(d, commissionId, data.id);
       else if (action === "remove") { if(d.projectStyles?.some(s=>s.commissionId===commissionId&&s.imageId===data.id)) throw new Error("Clear the saved style reference before deleting its source image"); removed = removeImage(d, commissionId, data.id).storageKey; }
       else throw new Error("Unknown action");
       return d;
