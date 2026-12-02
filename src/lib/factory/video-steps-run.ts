@@ -3,7 +3,8 @@ import type { BrandIntelVersion, Commission, CustomerAccount, Generation, VideoP
 import type { Repository } from "./repository";
 import type { Deps } from "./brand-intel-run";
 import { meteredInvoke } from "./metered";
-import { CONTRACTS, DEFAULT_PROMPTS, type VideoSlot } from "./agent-prompts";
+import { CONTRACTS, DEFAULT_PROMPTS, fillPrompt, type VideoSlot } from "./agent-prompts";
+import { lockedRules, stepValues } from "./prompt-values";
 import { cutShort, jsonOf } from "./audience-agent";
 import { STEP_SLOT, parseVideo, scriptText, skeleton, templateDef, videoContext, videoSchema, type ParsedVideo, type VideoStep } from "./video-steps";
 
@@ -37,7 +38,7 @@ export async function runVideoStep(repo: Repository, r: VideoRun, actor: string,
   const narrativeMode = !!(r.step === "script" ? r.creative : r.step === "prompts" && r.plan?.script?.narrative);
   const compatibility = r.step === "script" && !narrativeMode ? "\nLegacy request: return the timed shot list required by the schema, not narrative prose." : "";
   const result = await meteredInvoke(repo, { accountId: r.customer.id, workspaceId: videoWorkspace(r.customer.id), projectId: r.commission.id, runId: randomUUID() }, slot, "synthesis", sel, actor, deps,
-    { instructions: `${body ?? DEFAULT_PROMPTS[slot]}\n\n${CONTRACTS[slot]}${compatibility}`, input: `${videoContext(r.step, r)}\n\nTASK\n${task(r)}`, schema: videoSchema(r.step, narrativeMode), name: `port67_video_${r.step}`, maxOutputTokens: r.step === "prompts" ? 12000 : 8000, reasoningEffort: "low", timeoutMs: 150_000 });
+    { instructions: `${fillPrompt(body ?? DEFAULT_PROMPTS[slot], stepValues(r))}\n\n${lockedRules(r.customer, r.commission, r.dossier)}\n\n${CONTRACTS[slot]}${compatibility}`, input: `${videoContext(r.step, r)}\n\nTASK\n${task(r)}`, schema: videoSchema(r.step, narrativeMode), name: `port67_video_${r.step}`, maxOutputTokens: r.step === "prompts" ? 12000 : 8000, reasoningEffort: "low", timeoutMs: 150_000 });
   if (result.error) throw new Error(result.error);
   const parsed = parseVideo(r.step, readJson(result.text, cutShort(result.data)), r.plan?.script?.shots.length || 0, (r.images || []).map((i) => i.name), narrativeMode);
   return { parsed, model: `${sel.provider} ${sel.model}` };

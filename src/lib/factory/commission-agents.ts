@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { AiNotes, BrandIntelVersion, Commission, CommissionInput, CustomerAccount } from "./model";
-import { DOSSIER_SECTION } from "./prompt-variables";
+import { blockValues, lockedRules, projectValues } from "./prompt-values";
 import type { Repository } from "./repository";
 import type { Deps } from "./brand-intel-run";
 import { meteredInvoke } from "./metered";
-import { CONTRACTS, DEFAULT_PROMPTS, fillPrompt, placeholdersIn, type AgentSlot } from "./agent-prompts";
+import { CONTRACTS, DEFAULT_PROMPTS, fillPrompt, type AgentSlot } from "./agent-prompts";
 import { cutShort, jsonOf } from "./audience-agent";
 import { citationsOf } from "./brand-intel";
-import { GENERATIONS, INPUTS, MAX_ANSWER, MAX_LONG_ANSWER } from "./commissions";
+import { MAX_ANSWER, MAX_LONG_ANSWER } from "./commissions";
 
 // Generate from AI for Input 1 (commission objective) and Input 3 (product or service) (CHG-0113). One grounded web-search call each.
 // The result is a draft for the form plus notes; nothing is saved as an answer until a producer presses Save answers.
@@ -21,68 +21,14 @@ const BRAND_FIELDS = ["opening_anchor", "section_one", "section_two", "sources_a
 const PRODUCT_FIELDS = ["offer", "need", "price", "usage", "choice", "proof", "creative_proof_points", "claim_boundaries", "unknowns"];
 export const researchSchema = (input: ResearchInput) => schema(input === "objective" ? OBJECTIVE_FIELDS : input === "brand" ? BRAND_FIELDS : PRODUCT_FIELDS);
 
-const NOT_GIVEN = "(not supplied)";
 /** The values for the prompt's placeholders, from the customer account and the project. Blank values say so, so the agent can label assumptions. */
-const CUT_SECTION = 3000;
-const CUT_AUDIENCE = 1500;
-const redLineText = (customer: CustomerAccount) => customer.redLines.map((r) => `- [${r.category}] ${r.text}${r.reason ? ` (${r.reason})` : ""}`).join("\n");
-const answersOf = (c: Commission, key: "objective" | "product" | "brand") => {
-  const def = INPUTS.find((d) => d.key === key)!;
-  const lines = def.prompts.map((q) => ({ l: q.label, t: (c.answers[key]?.[q.key] || "").trim() })).filter((x) => x.t).map((x) => `- ${x.l} ${x.t.slice(0, MAX_ANSWER)}`);
-  return lines.length ? lines.join("\n") : "(no answers entered)";
-};
-/** The readable variables added in CHG-0142 (see prompt-variables.ts): account, dossier and saved answers. Blank information says so in words. */
-function blockValues(customer: CustomerAccount, c: Commission, dossier?: BrandIntelVersion): Record<string, string> {
-  const authorised = !!customer.textAuthorisation;
-  const typed = (t?: string) => (authorised ? (t || "").trim() || "(none entered)" : "(not available: a producer has not authorised AI to read the typed brand text on the customer account)");
-  const socials = Object.entries(customer.socials).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
-  const section = (id: string) => dossier ? (dossier.sections[id as keyof typeof dossier.sections] || "(not available)").slice(0, CUT_SECTION) : "(Brand Intelligence has not been run for this account)";
-  const saved = GENERATIONS.filter((g) => c.audience?.[g.key] && (c.directionGenerations || []).includes(g.key));
-  const rules = [
-    c.preserve.length ? `Must be kept:\n${c.preserve.map((e) => `- ${e.text}`).join("\n")}` : "",
-    c.change.length ? `Can change or is out of character:\n${c.change.map((e) => `- ${e.text}`).join("\n")}` : "",
-    c.wentTooFar.trim() ? `An example that went too far: ${c.wentTooFar.trim()}` : "",
-  ].filter(Boolean).join("\n\n");
-  const claims = (c.aiNotes?.product?.sections || []).filter((s) => s.title === "Creative proof points" || s.title === "Claim boundaries").map((s) => `${s.title}: ${s.text}`).join("\n\n");
-  return {
-    social_links: socials || "(none supplied)",
-    brand_purpose: typed(customer.purposeText), known_for: typed(customer.knownFor),
-    red_lines: customer.redLines.length ? redLineText(customer) : "(none recorded)",
-    ...Object.fromEntries(Object.entries(DOSSIER_SECTION).map(([name, id]) => [name, section(id)])),
-    objective_answers: answersOf(c, "objective"), product_answers: answersOf(c, "product"), brand_answers: answersOf(c, "brand"),
-    preserve_and_change_rules: rules || "(none recorded)",
-    audience_answers: saved.length ? saved.map((g) => `${g.label} (${g.range}):\n${Object.entries(c.audience![g.key]!.answers).filter(([, v]) => v).map(([k, v]) => `- ${k}: ${v.slice(0, CUT_AUDIENCE)}`).join("\n")}`).join("\n\n") : "(none saved)",
-    claim_limits: claims || "(none: Generate from AI has not been run on the Product input)",
-  };
-}
 export function promptValues(customer: CustomerAccount, c: Commission, input: ResearchInput, dossier?: BrandIntelVersion): Record<string, string> {
-  const saved = GENERATIONS.filter((g) => c.audience?.[g.key] && (c.directionGenerations || []).includes(g.key));
-  const audience = saved.length ? saved.map((g) => `${g.label} (${g.range}): ${(c.audience![g.key]!.answers.who || "").slice(0, 400)}`).join("; ") : "(unknown)";
-  const goal = (c.answers.objective.why || c.answers.objective.success || "").trim();
-  return {
-    ...blockValues(customer, c, dossier),
-    company: customer.name,
-    product: c.brief?.product?.trim() || "(not specified: identify the options and proceed with a clearly labelled assumption)",
-    website: customer.website || "(none supplied)",
-    market: c.brief?.market?.trim() || "(not specified: infer and label it)",
-    timing: c.brief?.timing?.trim() || NOT_GIVEN,
-    audience, goal: goal || "(unknown)", constraints: "(none supplied)",
-    variant: "(not specified)",
-    product_url: c.brief?.productUrl?.trim() || "(none supplied)",
-    sub_brand: c.brief?.subBrand?.trim() || "(none supplied)",
-    format: c.brief?.format?.trim() || "(not specified)",
-    ...(input === "product" ? { goal: "" } : {}),
-  };
+  return { ...blockValues(customer, c, dossier), ...projectValues(customer, c), ...(input === "product" ? { goal: "" } : {}) };
 }
-const redLinesBlock = (customer: CustomerAccount) => customer.redLines.length
-  ? `CLIENT RED LINES (verbatim; never contradict or work around them)\n${customer.redLines.map((r) => `- [${r.category}] ${r.text}${r.reason ? ` (${r.reason})` : ""}`).join("\n")}`
-  : "CLIENT RED LINES: none recorded.";
-/** The red lines are always in the prompt: where the prompt holds {{red_lines}} they sit there, and otherwise they are added at the end. */
+/** The filled-in prompt, then the locked rules block (always, built by code), then the fixed output rules. */
 export function researchInstructions(input: ResearchInput, customer: CustomerAccount, c: Commission, body?: string, dossier?: BrandIntelVersion) {
   const prompt = body ?? DEFAULT_PROMPTS[RESEARCH_SLOT[input]];
-  const placed = placeholdersIn(prompt).includes("red_lines");
-  const tail = placed ? "" : `${redLinesBlock(customer)}\n\n`;
-  return `${fillPrompt(prompt, promptValues(customer, c, input, dossier))}\n\n${tail}${CONTRACTS[RESEARCH_SLOT[input]]}`;
+  return `${fillPrompt(prompt, promptValues(customer, c, input, dossier))}\n\n${lockedRules(customer, c, dossier)}\n\n${CONTRACTS[RESEARCH_SLOT[input]]}`;
 }
 
 const clean = (v: unknown, max = MAX_ANSWER) => (typeof v === "string" ? v.replace(/\*\*/g, "").trim().slice(0, max) : "");

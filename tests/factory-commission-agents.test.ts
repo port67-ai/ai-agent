@@ -27,7 +27,9 @@ async function main() {
   assert.deepEqual(ap.placeholdersIn("a {{company}} b {{ market }} {{company}}"), ["company", "market"]);
   assert.equal(ap.fillPrompt("x {{a}} {{b}}", { a: "1" }), "x 1 (not supplied)");
   assert.throws(() => ap.checkPrompt("research:commission-product", "Hi {{nonsense}}"), /Unknown placeholder: \{\{nonsense\}\}/);
-  assert.throws(() => ap.checkPrompt("synthesis:intended-audience", "Hi {{company}}"), /no placeholders/);
+  assert.equal(ap.checkPrompt("synthesis:intended-audience", "Hi {{company}}"), "Hi {{company}}", "the audience agent fills variables too (CHG-0144)");
+  assert.throws(() => ap.checkPrompt("synthesis:intended-audience", "Hi {{director_beats}}"), /Unknown placeholder: \{\{director_beats\}\}/);
+  assert.throws(() => ap.checkPrompt("synthesis:video-shotcaller", "Hi {{company}}"), /no placeholders/);
   assert.throws(() => ap.checkPrompt("research:commission-product", "  "), /empty/);
   assert.throws(() => ap.checkPrompt("research:commission-product", "x".repeat(ap.MAX_PROMPT + 1)), /at most/);
 
@@ -175,12 +177,12 @@ async function main() {
   const sb = await (await get("agent-settings/research:commission-brand")).json();
   assert.equal(sb.label, "Commission: brand expression");
   assert.equal(sb.prompt.body, ap.BRAND_PROMPT);
-  assert.deepEqual(sb.prompt.placeholders.map((x: { key: string }) => x.key), ["company", "product", "product_url", "website", "sub_brand", "market", "timing", "format"]);
+  assert.deepEqual(sb.prompt.placeholders.map((x: { key: string }) => x.key).slice(0, 8), ["company", "product", "product_url", "website", "sub_brand", "market", "timing", "format"], "its own list first, then the shared variables (CHG-0143)");
   const s0 = await (await get("agent-settings/research:commission-objective")).json();
   assert.equal(s0.label, "Commission: objective");
   assert.equal(s0.prompt.isDefault, true);
   assert.equal(s0.prompt.body, ap.OBJECTIVE_PROMPT);
-  assert.deepEqual(s0.prompt.placeholders.map((x: { key: string }) => x.key), ["company", "product", "website", "market", "timing", "audience", "goal", "constraints", "product_url"]);
+  assert.deepEqual(s0.prompt.placeholders.map((x: { key: string }) => x.key).slice(0, 9), ["company", "product", "website", "market", "timing", "audience", "goal", "constraints", "product_url"]);
   assert.match(s0.prompt.contract, /OUTPUT RULES/);
   assert.deepEqual(s0.providers.map((x: { id: string }) => x.id).sort(), ["gemini", "openai"], "research jobs list only web-search providers with a key");
   assert.deepEqual(s0.providers.find((x: { id: string }) => x.id === "openai").models, ["gpt-5-mini", "gpt-5"]);

@@ -5,7 +5,8 @@ import type { BrandIntelVersion, Commission, CustomerAccount, Generation, Pipeli
 import type { Repository } from "./repository";
 import type { Deps } from "./brand-intel-run";
 import { effectivePrompt } from "./agent-settings";
-import { CONTRACTS } from "./agent-prompts";
+import { CONTRACTS, fillPrompt } from "./agent-prompts";
+import { lockedRules, stepValues } from "./prompt-values";
 import { meteredInvoke } from "./metered";
 import { cutShort, jsonOf } from "./audience-agent";
 import { videoContext } from "./video-steps";
@@ -96,11 +97,12 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     if (!c.deps.enabled()) throw new Error("AI drafting is not configured");
     const sel = await c.deps.resolve(stage === "technical" ? targetSlot : slot);
     const prompt = await effectivePrompt(repo, slot);
-    const body = prompt.body;
-    if (creativeSkill && !prompt.isDefault) creativeVersion = creativeSkill.version + ":" + hash(body).slice(0, 16);
+    // Variables in the saved prompt are filled in here; versions are hashed from the saved text so they do not change with the project.
+    const body = fillPrompt(prompt.body, stepValues({ customer: c.customer, commission: c.commission, generation: c.generation, dossier: c.dossier, plan, images, style }));
+    if (creativeSkill && !prompt.isDefault) creativeVersion = creativeSkill.version + ":" + hash(prompt.body).slice(0, 16);
     const input = stage === "info" ? data : stage !== "technical" ? JSON.stringify({ approvedProjectInformation:p!.info!.text, approvedCreative:approvedCreative(p), assetCatalogue:metadata(images), selectedReferences:metadata(assets) }) : JSON.stringify({ approvedProjectInformation: p!.info!.text, approvedCreative:approvedCreative(p), approvedDirectorScript: p!.beats!.text, selectedClip:clip, previousClip:clip?clips[clipIndex-2]:undefined, nextClip:clip?clips[clipIndex]:undefined, selectedAssets: metadata(assets).map((a,i)=>({...a, attachment: "@Image"+(i+1)})), videoTarget: target });
     const result = await meteredInvoke(repo, { accountId: c.customer.id, workspaceId: c.ws, projectId: c.commission.id, runId: randomUUID() }, slot, "synthesis", sel, c.actor, c.deps, {
-      instructions: body + (stage === "technical" ? "\n\nSelected skill governs model formatting, subject to approved brand and creative requirements: "+targetPrompt!.body + "\n" + CONTRACTS[targetSlot] : "") + "\n\n" + CONTRACTS[slot] + (clip?"\nOVERRIDING CLIP CONTRACT: generate ONLY "+clipHeader(clip)+" as the first line, then OPENING:, CLOSING:, TRANSITION: and one standalone five-second technical prompt. Use only selected model attachment aliases. Preserve accepted actions, camera positioning, lens, movement, lighting, timing, sound and adjacent continuity. Total project duration is context only; this output is exactly five seconds. No other segment headers.":spec.segmented && stage==="beats"?segmentInstructions(spec.duration,false):"") + "\n\n" + BRAND_CONTINUITY_RULES,
+      instructions: body + "\n\n" + lockedRules(c.customer, c.commission, c.dossier) + (stage === "technical" ? "\n\nSelected skill governs model formatting, subject to approved brand and creative requirements: "+targetPrompt!.body + "\n" + CONTRACTS[targetSlot] : "") + "\n\n" + CONTRACTS[slot] + (clip?"\nOVERRIDING CLIP CONTRACT: generate ONLY "+clipHeader(clip)+" as the first line, then OPENING:, CLOSING:, TRANSITION: and one standalone five-second technical prompt. Use only selected model attachment aliases. Preserve accepted actions, camera positioning, lens, movement, lighting, timing, sound and adjacent continuity. Total project duration is context only; this output is exactly five seconds. No other segment headers.":spec.segmented && stage==="beats"?segmentInstructions(spec.duration,false):"") + "\n\n" + BRAND_CONTINUITY_RULES,
       input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify({...spec,...(clip?{duration:5,projectDuration:spec.duration}: {})}) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
       schema: { type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string" } } }, name: "port67_pipeline_" + stage, maxOutputTokens: 12000, reasoningEffort: "low", timeoutMs: 150000
     });

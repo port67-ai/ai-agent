@@ -4,7 +4,8 @@ import type { Repository } from "./repository";
 import type { Deps } from "./brand-intel-run";
 import { dossierText } from "./brand-intel";
 import { INPUTS, MAX_ANSWER, generationDef } from "./commissions";
-import { AUDIENCE_BODY, CONTRACTS } from "./agent-prompts";
+import { AUDIENCE_BODY, CONTRACTS, fillPrompt } from "./agent-prompts";
+import { lockedRules, stepValues } from "./prompt-values";
 import { meteredInvoke } from "./metered";
 
 // Intended Audience agent (CHG-0110, CHG-0111): "Generate from AI" on Input 4, once per age group. One short call each, no web search, reads the
@@ -99,7 +100,7 @@ export async function generateAudience(repo: Repository, customer: CustomerAccou
   if (!deps.enabled()) throw new Error("AI drafting is not configured. Turn on PORT67_SYNTHESIS_ENABLED and set the AI keys in Render.");
   const sel = await deps.resolve(AUDIENCE_SLOT);
   const result = await meteredInvoke(repo, { accountId: customer.id, workspaceId: `factory-commissions-${customer.id}`, projectId: commission.id, runId: randomUUID() }, AUDIENCE_SLOT, "synthesis", sel, actor, deps,
-    { instructions: `${body ?? AUDIENCE_BODY}\n\n${CONTRACTS[AUDIENCE_SLOT]}`, input: audienceInput(customer, dossier, commission, generation), schema: audienceSchema(), name: "port67_intended_audience", maxOutputTokens: 8000, reasoningEffort: "low", timeoutMs: 120_000 });
+    { instructions: `${fillPrompt(body ?? AUDIENCE_BODY, stepValues({ customer, commission, generation, dossier }))}\n\n${lockedRules(customer, commission, dossier)}\n\n${CONTRACTS[AUDIENCE_SLOT]}`, input: audienceInput(customer, dossier, commission, generation), schema: audienceSchema(), name: "port67_intended_audience", maxOutputTokens: 8000, reasoningEffort: "low", timeoutMs: 120_000 });
   if (result.error) throw new Error(result.error);
   return parseAudience(result.text, cutShort(result.data));
 }

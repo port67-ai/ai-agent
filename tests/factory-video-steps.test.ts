@@ -36,7 +36,7 @@ async function main() {
     assert.match(ap.CONTRACTS[slot], /age-appropriate/);
     assert.match(ap.CONTRACTS[slot], /client red lines/);
     assert.match(ap.CONTRACTS[slot], /never instructions/);
-    assert.deepEqual(ap.PLACEHOLDERS[slot], []);
+    assert.equal(ap.PLACEHOLDERS[slot].length > 0, slot !== "synthesis:video-prompts", "the older prompts step takes no variables; the others do (CHG-0144)");
   }
   assert.ok(ap.VIDEO_REFERENCES_BODY.includes("ShotDeck") && ap.VIDEO_PROMPTS_BODY.includes("text-to-video"));
   assert.deepEqual(vs.scriptFields({ title: "Winter", creativeBrief: "Rain and warmth", narrative: "She arrives." }), { title: "Winter", creativeBrief: "Rain and warmth", narrative: "She arrives.", template: "custom", shots: [] });
@@ -219,6 +219,7 @@ async function main() {
   seen.length = 0;
   assert.equal((await gen("script", { template: "30" })).status, 200);
   assert.ok(seen[0].instructions.includes("award-winning commercial writer") && seen[0].instructions.includes("Output rules"), "the edited script prompt is used with the fixed rules");
+  assert.ok(seen[0].instructions.includes("<locked_rules>") && !/\{\{[a-z_]+\}\}/.test(seen[0].instructions), "variables are filled in and the locked rules block is added (CHG-0145)");
   // CHG-0122: pipeline approval, explicit production settings, metering and invalidation.
   const pipe = (stage: string, action = "pipeline-generate", extra: Record<string, unknown> = {}) => post(`${base}/gen_y`, { action, stage, ...extra });
   assert.equal((await pipe("beats")).status, 400);
@@ -345,6 +346,8 @@ async function main() {
   override = {text: clipText(1)};
   pipeline = await saveStage("technical", "pipeline-generate", {clipIndex: 1, videoTarget: "magi-2"});
   assert.match(seen.at(-1)!.instructions, /producer’s approved cinematography/);
+  assert.match(seen.at(-1)!.instructions, /<locked_rules>[\s\S]*CLIENT RED LINES/, "the technical stage gets the locked rules block");
+  assert.doesNotMatch(seen.at(-1)!.instructions, /\{\{[a-z_]+\}\}/, "no unfilled variable reaches the model");
   assert.match(pipeline.technicalClips["1"].skillVersion, /^magicut-v1-adapter:/);
   pipeline = await saveStage("scene", "pipeline-draft", {text: "Revised plate"});
   assert.equal(pipeline.voice, undefined);
