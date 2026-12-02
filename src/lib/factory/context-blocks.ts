@@ -42,7 +42,7 @@ export const BLOCKS: Record<BlockKey, BlockInfo> = {
   "vid.voice": { label: "Voicesheet", what: "The accepted plan for voices and dialogue.", where: "Video steps, Video generation" },
   "vid.beats": { label: "Director beats", what: "The accepted beats. When segmented, one beat for each five-second clip.", where: "Video steps, Video generation" },
   "vid.voicelen": { label: "Voice recording length", what: "The length in seconds of the voice recording saved with the Voicesheet. Not sent to any step today.", where: "Video steps, Voicesheet" },
-  "rules.locked": { label: "Locked rules block", what: "Planned. Built by code from the red lines, dossier guardrails, researched red lines and your preserve and change rules, and added unchanged to every step. No AI rewrites it.", where: "Built by code, not entered" },
+  "rules.locked": { label: "Locked rules block", what: "Built by code from the client red lines, your preserve and change rules, the went-too-far example and dossier sections 6 and 7 (each cut at 3,000 characters), and added unchanged after the prompt of every step. No AI rewrites it.", where: "Built by code from the customer account, the project inputs and the dossier" },
 };
 
 export type PlanForm = "full" | "digest";
@@ -73,12 +73,12 @@ const shared = (): Partial<Record<BlockKey, Today>> => ({
   "proj.rules": P("preserve list and went-too-far example; not the can-change list"),
   "proj.audience": C("chosen age group only, each answer cut at 1,500 characters"),
   "vid.style": F(),
-  "rules.locked": P("not built yet; red lines, preserve list and went-too-far are sent separately, and the dossier guardrails are cut"),
+  "rules.locked": F("added after the prompt by code"),
 });
-const RULES_PART = P("not built yet; only the red lines are sent");
+const RULES_PART = F("added after the prompt by code");
 const ONLY_NAMES = P("names, categories and descriptions only, never the picture");
 
-const draftToday = { "acct.identity": F("name and website"), "acct.redlines": F("added to the end of the prompt, verbatim") } as const;
+const draftToday = { "acct.identity": F("name and website"), "acct.redlines": F("inside the locked rules block, verbatim"), "rules.locked": F("added after the prompt by code") } as const;
 const WHO = P("the \"who\" answer for age groups selected for direction, cut at 400 characters");
 const technical = build(
   { "rules.locked": "full", "vid.info": "full", "vid.beats": "full", "vid.story": "full", "vid.scene": "full", "vid.voice": "full", "vid.images": "full", "vid.style": "full" },

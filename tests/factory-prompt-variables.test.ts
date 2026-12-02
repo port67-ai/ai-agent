@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT_SLOTS, PLACEHOLDERS, checkPrompt, placeholdersIn } from "../src/lib/factory/agent-prompts";
-import { DOSSIER_SECTION, EXTRA_PLACEHOLDERS, VARIABLES, tuningBrief, variableInfo } from "../src/lib/factory/prompt-variables";
+import { AGENT_SLOTS, DEFAULT_PROMPTS, MAX_PROMPT, PLACEHOLDERS, checkPrompt, placeholdersIn } from "../src/lib/factory/agent-prompts";
+import { DOSSIER_SECTION, EXTRA_PLACEHOLDERS, STEP_VARIABLES, VARIABLES, tuningBrief, variableInfo } from "../src/lib/factory/prompt-variables";
+import { lockedRules, stepValues } from "../src/lib/factory/prompt-values";
 import { RESEARCH_SLOT, promptValues, researchInstructions, type ResearchInput } from "../src/lib/factory/commission-agents";
 import type { BrandIntelVersion, Commission, CustomerAccount } from "../src/lib/factory/model";
 
@@ -18,8 +19,15 @@ for (const slot of AGENT_SLOTS) {
   if (slot.startsWith("research:")) {
     for (const e of EXTRA_PLACEHOLDERS) assert.ok(keys.includes(e.key), `${slot} accepts ${e.key}`);
     for (const k of keys) assert.ok(variableInfo(k), `${slot}: ${k} is described in the registry`);
-  } else assert.deepEqual(keys, [], `${slot} has no variables yet`);
+  } else {
+    assert.deepEqual(keys, STEP_VARIABLES[slot] ?? [], `${slot} accepts its listed variables`);
+    for (const k of keys) assert.ok(variableInfo(k), `${slot}: ${k} is described in the registry`);
+  }
 }
+for (const slot of ["synthesis:video-shotcaller", "synthesis:video-magicut", "synthesis:video-prompts"] as const) assert.deepEqual(PLACEHOLDERS[slot], [], `${slot} takes no variables`);
+assert.ok(!PLACEHOLDERS["synthesis:intended-audience"].some((p) => p.key === "audience_answers"), "the audience agent cannot read its own output");
+assert.ok(PLACEHOLDERS["synthesis:video-technical"].some((p) => p.key === "director_beats"));
+assert.ok(!PLACEHOLDERS["synthesis:video-script"].some((p) => p.key === "director_beats"), "a step cannot read work that comes after it");
 
 const customer = {
   id: "c1", name: "Nash's", website: "https://nashs.example.com", socials: { instagram: "https://instagram.com/nashs" },
@@ -65,19 +73,69 @@ assert.match(v.preserve_and_change_rules, /A parody ad/);
 assert.equal(v.claim_limits, "Claim boundaries: No health claims");
 assert.equal(Object.keys(DOSSIER_SECTION).length, 8, "all eight dossier sections have a variable");
 
-// A prompt that holds variables is filled in; the red lines are always present, once.
+// A prompt that holds variables is filled in; the locked rules block always follows it, then the fixed output rules (CHG-0145).
 const withVars = researchInstructions("objective", authorised, commission, "Hello {{company}}. Gap: {{dossier_reality_gap}}", dossier);
 assert.match(withVars, /Hello Nash's\. Gap: Gap text/);
-assert.match(withVars, /CLIENT RED LINES \(verbatim/, "red lines are added at the end when the prompt does not place them");
+assert.match(withVars, /<locked_rules>[\s\S]*CLIENT RED LINES \(verbatim[\s\S]*- \[topic\] No politics \(client request\)[\s\S]*<\/locked_rules>\n\nOUTPUT RULES \(fixed\)/);
 const placed = researchInstructions("objective", authorised, commission, "Limits:\n{{red_lines}}", dossier);
 assert.match(placed, /Limits:\n- \[topic\] No politics \(client request\)/);
-assert.doesNotMatch(placed, /CLIENT RED LINES \(verbatim/, "no second copy when the prompt places the red lines");
-assert.equal((placed.match(/No politics/g) || []).length, 1);
+assert.equal((placed.match(/No politics/g) || []).length, 2, "placing the red lines repeats them; the locked block always holds them");
+const empty = researchInstructions("objective", customer, commission, "x", undefined);
+assert.match(empty, /CLIENT RED LINES \(verbatim, from the customer account\):\n- \[topic\] No politics/);
 assert.doesNotMatch(researchInstructions("product", authorised, commission, undefined, dossier), /\{\{[a-z_]+\}\}/, "no unfilled variable in the original prompt");
+
+// The audience agent and video steps: every variable a step accepts has a value, and later work shows only once accepted.
+const plan = {
+  references: [{ id: "r1", title: "Rain noir", palette: "grey", composition: "wide", camera: "handheld", film: "grain", lens: "35mm", why: "mood", accepted: true }, { id: "r2", title: "Rejected", accepted: false }],
+  sheets: [{ id: "s1", kind: "person", name: "Anna", description: "The commuter", details: "", accepted: true }],
+  script: { template: "custom", title: "Winter", narrative: "She arrives.", shots: [], savedBy: "a", savedAt: "t" },
+  pipeline: { info: { text: "SUMMARY TEXT", accepted: true }, story: { text: "DRAFT STORY", accepted: false }, beats: { text: "BEATS", accepted: true } },
+} as unknown as import("../src/lib/factory/model").VideoPlan;
+const images = [{ name: "car", description: "A red car", title: "Car", category: "Product" }];
+const sv = stepValues({ customer: authorised, commission, generation: "gen_x", dossier, plan, images });
+for (const slot of Object.keys(STEP_VARIABLES)) for (const k of STEP_VARIABLES[slot]) assert.ok(typeof sv[k] === "string" && sv[k].length > 0, `${slot}: ${k} has a value`);
+assert.match(sv.age_group, /Gen X, ages 46/);
+assert.match(sv.accepted_references, /Rain noir: palette grey/);
+assert.doesNotMatch(sv.accepted_references, /Rejected/, "a reference you have not accepted is not given");
+assert.match(sv.accepted_sheets, /\[person\] Anna: The commuter/);
+assert.match(sv.approved_script, /Approved narrative:\nShe arrives\./);
+assert.equal(sv.image_library, "- @car [Product] (Car): A red car");
+assert.equal(sv.project_information, "SUMMARY TEXT");
+assert.equal(sv.story_bible, "(not accepted yet)", "a draft that is not accepted is withheld");
+assert.equal(sv.director_beats, "BEATS");
+assert.equal(sv.style_reference, "(no style reference saved)");
+assert.match(sv.audience_answers, /- who: Commuters/, "the target age group's own answers");
+assert.equal(stepValues({ customer, commission, generation: "gen_y" }).audience_answers, "(none saved)");
+assert.equal(stepValues({ customer, commission, generation: "gen_x" }).project_information, "(not accepted yet)");
+
+// The locked rules block: built by code from the account, the project and dossier sections 6 and 7; empty parts are left out.
+const ruled = { ...commission, change: [{ id: "c1", text: "Music style", scope: "recurring", kind: "can_change" }, { id: "c2", text: "Slapstick", scope: "recurring", kind: "out_of_character" }, { id: "c3", text: "Old entry", scope: "recurring" }] } as unknown as Commission;
+const rd = { ...dossier, sections: { ...dossier.sections, "6": "Avoid stock chefs", "7": "Never discount [Stated]" } } as unknown as BrandIntelVersion;
+const lr = lockedRules(customer, ruled, rd);
+assert.match(lr, /^<locked_rules>\nLOCKED RULES\./);
+assert.match(lr, /MUST BE KEPT \(this project's preserve list\):\n- Warm tone/);
+assert.match(lr, /OUT OF CHARACTER, NEVER DO:\n- Slapstick/);
+assert.match(lr, /CAN CHANGE \(freedom the client allows\):\n- Music style/);
+assert.match(lr, /not yet sorted[^\n]*:\n- Old entry/);
+assert.match(lr, /WENT TOO FAR[^\n]*:\nA parody ad/);
+assert.match(lr, /dossier section 6\):\nAvoid stock chefs/);
+assert.match(lr, /dossier section 7[^\n]*:\nNever discount \[Stated\]/);
+const bare = lockedRules({ ...customer, redLines: [] } as CustomerAccount, { ...commission, preserve: [], change: [], wentTooFar: "" } as Commission);
+assert.match(bare, /CLIENT RED LINES[^\n]*:\n- none recorded/);
+assert.doesNotMatch(bare, /MUST BE KEPT|WENT TOO FAR|dossier section/, "empty parts are left out");
+
+// Every default prompt uses only variables its step fills in, and stays within the prompt limit.
+for (const slot of AGENT_SLOTS) {
+  const allowed = PLACEHOLDERS[slot].map((p) => p.key);
+  for (const k of placeholdersIn(DEFAULT_PROMPTS[slot])) assert.ok(allowed.includes(k), `${slot} default uses {{${k}}}, which it fills in`);
+  assert.ok(DEFAULT_PROMPTS[slot].length <= MAX_PROMPT, `${slot} default fits the prompt limit`);
+}
 
 // What can be saved.
 assert.equal(checkPrompt("research:commission-objective", "Use {{dossier_voice}} and {{company}}"), "Use {{dossier_voice}} and {{company}}");
-assert.throws(() => checkPrompt("synthesis:video-script", "Use {{dossier_voice}}"), /no placeholders/);
+assert.equal(checkPrompt("synthesis:video-script", "Use {{dossier_voice}} and {{accepted_references}}"), "Use {{dossier_voice}} and {{accepted_references}}");
+assert.throws(() => checkPrompt("synthesis:video-script", "Use {{director_beats}}"), /Unknown placeholder: \{\{director_beats\}\}/);
+assert.throws(() => checkPrompt("synthesis:video-magicut", "Use {{company}}"), /no placeholders/);
 assert.throws(() => checkPrompt("research:commission-objective", "Use {{dossier_vioce}}"), /Unknown placeholder: \{\{dossier_vioce\}\}/);
 assert.deepEqual(placeholdersIn("{{a_b}} {{ c }} {{block:dos.4}}"), ["a_b", "c"]);
 

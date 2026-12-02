@@ -55,7 +55,7 @@ assert.match(h, /Filled in automatically when this step runs\./);
 assert.match(h, /Insert adds a variable to the prompt at the cursor\./);
 // A variable this step does not fill in cannot be inserted.
 assert.match(h, /<button type="button" class="f-button secondary w-block-insert" disabled="" aria-label="Insert \{\{sub_brand\}\} into the prompt">Insert<\/button>/);
-assert.match(h, /Cannot be used in this step's prompt yet\./);
+assert.match(h, /Cannot be used in this step&#x27;s prompt yet\./);
 assert.match(h, /Copy brief for an LLM/);
 assert.match(h, /<select aria-label="Large language model"/);
 assert.match(h, /<textarea aria-label="Prompt"/);

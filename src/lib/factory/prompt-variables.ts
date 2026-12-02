@@ -3,7 +3,7 @@ import type { BlockKey } from "./context-blocks";
 // Prompt variables (CHG-0142). Pure and client-safe. A variable is a readable name in double braces, such as {{company}} or {{dossier_reality_gap}},
 // that a prompt can hold. At run time the code replaces it with the stored information it names.
 // Variables resolve today in the three "Generate from AI" research prompts (objective, product, brand expression). Other steps build their own context in code.
-export type VarGroup = "account" | "dossier" | "project" | "answers";
+export type VarGroup = "account" | "dossier" | "project" | "answers" | "video";
 export type VarInfo = {
   name: string;
   /** Plain-English name shown in the AI agent box. */
@@ -28,7 +28,7 @@ export const VARIABLES: VarInfo[] = [
   { name: "social_links", label: "Social links", what: "One line per social account on the customer account, as platform: link. Says (none supplied) when there are none.", from: "Customer account, Business details", group: "account", block: "acct.identity", added: true },
   { name: "brand_purpose", label: "Brand purpose", what: "The typed brand purpose. Given to the AI only after a producer authorises AI to read the typed text on the account; otherwise it says so.", from: "Customer account, Brand purpose", group: "account", block: "acct.purpose", added: true },
   { name: "known_for", label: "What the brand is known for", what: "The typed text on what the brand is known for. Same authorisation rule as the brand purpose.", from: "Customer account, Brand purpose", group: "account", block: "acct.purpose", added: true },
-  { name: "red_lines", label: "Client red lines", what: "Every red line, as [category] text (reason). Place it where you want it in the prompt. When the prompt does not hold it, the code still adds the red lines at the end, so they can never be left out.", from: "Customer account, Red lines", group: "account", block: "acct.redlines", added: true },
+  { name: "red_lines", label: "Client red lines", what: "Every red line, as [category] text (reason). The red lines are always sent anyway, inside the locked rules block the app adds after every prompt, so use this only to repeat them where you want emphasis.", from: "Customer account, Red lines", group: "account", block: "acct.redlines", added: true },
   // Brand Intelligence dossier
   { name: "dossier_assumption", label: "Dossier: assumption to verify", what: `The one assumption or contradiction about the brand that most needs checking. ${CUT}`, from: D, group: "dossier", block: "dos.0", added: true },
   { name: "dossier_reality_gap", label: "Dossier: reality gap", what: `What the brand says about itself against how people really see it, and the tension between the two. ${CUT}`, from: D, group: "dossier", block: "dos.1", added: true },
@@ -56,13 +56,45 @@ export const VARIABLES: VarInfo[] = [
   { name: "preserve_and_change_rules", label: "Preserve and change rules", what: "What must be kept, what can change or is out of character, and the example that went too far. Says (none recorded) when empty.", from: "Projects, Inputs, Brand expression", group: "answers", block: "proj.rules", added: true },
   { name: "audience_answers", label: "Audience answers", what: "The saved audience answers for each age group selected for direction: who buys and influences, motivations, words they use, what puts them off, reach. Each answer is cut at 1,500 characters. Says (none saved) when empty.", from: "Projects, Inputs, Audience", group: "answers", block: "proj.audience", added: true },
   { name: "claim_limits", label: "Claim limits and proof points", what: "What the product may and may not claim and the proof points creative can use, from the Product AI notes. Says so when Generate from AI has not been run on the Product input.", from: "Projects, Inputs, Product, AI notes", group: "answers", block: "proj.claims", added: true },
+  // The age group and the video work so far (the audience agent and the video steps only)
+  { name: "age_group", label: "Age group", what: "The age group this run is for, with its age range, and a note when it includes people under 18.", from: "Projects, Video steps (the age group you chose)", group: "video" },
+  { name: "style_reference", label: "Style reference", what: "The cinematic style fields, notes and recreation prompt from the screenshot analysed for the project. Says (no style reference saved) when there is none.", from: "Video steps, Project assets", group: "video", block: "vid.style" },
+  { name: "accepted_references", label: "Accepted references", what: "The references you accepted, one line each: palette, composition, camera, look, lens and why. Says (none accepted yet) when there are none.", from: "Video steps, References", group: "video", block: "vid.refs" },
+  { name: "approved_script", label: "Approved script", what: "The saved script or narrative, with its title. Says (no script saved) when there is none.", from: "Video steps, Scripting", group: "video", block: "vid.script" },
+  { name: "accepted_sheets", label: "Accepted sheets", what: "The accepted character, product, location and prop sheets, one line each. Says (none accepted yet) when there are none.", from: "Video steps, Scripting", group: "video", block: "vid.sheets" },
+  { name: "image_library", label: "Image library", what: "One line per project image: its @name, category, title and description. The model sees these words, never the picture. Says (none uploaded) when empty.", from: "Video steps, Project assets", group: "video", block: "vid.images" },
+  { name: "project_information", label: "Project information", what: "The accepted summary the AI wrote from the project inputs. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.info" },
+  { name: "story_bible", label: "Story Bible", what: "The accepted Story Bible: the story, characters and world. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.story" },
+  { name: "scenecraft", label: "Scenecraft", what: "The accepted scene plan. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.scene" },
+  { name: "voicesheet", label: "Voicesheet", what: "The accepted plan for voices and dialogue. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.voice" },
+  { name: "director_beats", label: "Director beats", what: "The accepted beats. When the project is segmented, one beat for each five-second clip. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.beats" },
 ];
 
-export const GROUP_LABEL: Record<VarGroup, string> = { account: "Customer account", dossier: "Brand Intelligence dossier", project: "Project details", answers: "Saved project answers" };
+export const GROUP_LABEL: Record<VarGroup, string> = { account: "Customer account", dossier: "Brand Intelligence dossier", project: "Project details", answers: "Saved project answers", video: "Age group and video work so far" };
 export const variableInfo = (name: string) => VARIABLES.find((v) => v.name === name);
 export const variablesForBlock = (key: BlockKey) => VARIABLES.filter((v) => v.block === key);
 /** The variables added in CHG-0142, which every research prompt accepts on top of its own list. */
 export const EXTRA_PLACEHOLDERS: { key: string; label: string }[] = VARIABLES.filter((v) => v.added).map((v) => ({ key: v.name, label: v.label }));
+// The variables each non-research step fills in (CHG-0144). Research steps keep their own lists plus EXTRA_PLACEHOLDERS (agent-prompts.ts).
+const BASE = ["company", "website", "product", "market", "timing", "product_url", "sub_brand", "format", "goal"];
+const ACCOUNT = EXTRA_PLACEHOLDERS.map((p) => p.key).filter((k) => k !== "audience_answers");
+const SHARED = [...BASE, ...ACCOUNT, "audience", "audience_answers", "age_group", "style_reference", "image_library"];
+// Later video steps read the accepted Project information, and may also read the originals when a prompt asks for them.
+const LATER = ["company", "website", "product", "market", "timing", "dossier_visual_look", "dossier_voice", "red_lines", "preserve_and_change_rules", "claim_limits", "age_group", "audience_answers", "project_information", "style_reference", "accepted_references", "approved_script", "accepted_sheets", "image_library"];
+export const STEP_VARIABLES: Record<string, string[]> = {
+  "synthesis:intended-audience": [...BASE, ...ACCOUNT, "age_group"],
+  "synthesis:video-references": SHARED,
+  "synthesis:video-script": [...SHARED, "accepted_references"],
+  "synthesis:video-sheets": [...SHARED, "accepted_references", "approved_script"],
+  "synthesis:video-project-info": [...SHARED, "accepted_references", "approved_script", "accepted_sheets"],
+  "synthesis:video-story-bible": LATER,
+  "synthesis:video-scene-craft": [...LATER, "story_bible"],
+  "synthesis:video-voice-sheet": [...LATER, "story_bible", "scenecraft"],
+  "synthesis:video-director-beats": [...LATER, "story_bible", "scenecraft", "voicesheet"],
+  "synthesis:video-technical": [...LATER, "story_bible", "scenecraft", "voicesheet", "director_beats"],
+};
+/** The {key, label} list for a step that is not a research step. Empty for steps that cannot take variables yet. */
+export const placeholdersFor = (slot: string): { key: string; label: string }[] => (STEP_VARIABLES[slot] ?? []).map((key) => ({ key, label: variableInfo(key)?.label ?? key }));
 /** The dossier section each dossier variable reads. */
 export const DOSSIER_SECTION: Record<string, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7"> = {
   dossier_assumption: "0", dossier_reality_gap: "1", dossier_offering: "2", dossier_audience: "3", dossier_visual_look: "4", dossier_voice: "5", dossier_guardrails: "6", dossier_red_lines: "7",
