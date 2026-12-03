@@ -132,7 +132,7 @@ Only the audience agent and the video steps fill these.
 | `{{story_bible}}` | The accepted Story Bible: the story, characters and world. Says (not accepted yet) until you accept it. | Video steps, Video generation |
 | `{{scenecraft}}` | The accepted scene plan. Says (not accepted yet) until you accept it. | Video steps, Video generation |
 | `{{voicesheet}}` | The accepted plan for voices and dialogue. Says (not accepted yet) until you accept it. | Video steps, Video generation |
-| `{{director_beats}}` | The accepted beats. When the project is segmented, one beat for each five-second clip. Says (not accepted yet) until you accept it. | Video steps, Video generation |
+| `{{director_beats}}` | The accepted beats. When the project is split into clips, one beat for each 5, 10 or 15 second clip. Says (not accepted yet) until you accept it. | Video steps, Video generation |
 
 ## What each step also receives from the code
 

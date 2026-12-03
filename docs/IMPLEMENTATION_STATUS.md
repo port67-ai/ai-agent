@@ -537,3 +537,6 @@ CHG-0146 (FAC-VWS-019/025/030) moves Project assets before Scripting, adds a pro
 
 
 CHG-0147 (FAC-VWS-019/025/030) adds detailed asset profiles: Describe with AI reads each project picture and drafts a detailed description, filming notes, a never-change list and unknowns, which the producer can edit. Selected assets' profiles go to the script and sheets agents, which use them for exact description and for camera, light, colour and setting. Proposed and uncommitted. Tests pass in the sandbox apart from the environment-dependent factory-config test. Not yet tried with a real model.
+
+
+CHG-0148 (FAC-VWS-030) lets producers generate the full duration as one prompt or as 5, 10 or 15 second clips, and shows each aspect ratio with the channels it suits. Proposed and uncommitted. Tests pass in the sandbox apart from the environment-dependent factory-config test.

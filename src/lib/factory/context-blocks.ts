@@ -40,7 +40,7 @@ export const BLOCKS: Record<BlockKey, BlockInfo> = {
   "vid.story": { label: "Story Bible", what: "The accepted canon: the story, characters and world.", where: "Video steps, Video generation" },
   "vid.scene": { label: "Scenecraft", what: "The accepted scene plan, with any project images you chose by name.", where: "Video steps, Video generation" },
   "vid.voice": { label: "Voicesheet", what: "The accepted plan for voices and dialogue.", where: "Video steps, Video generation" },
-  "vid.beats": { label: "Director beats", what: "The accepted beats. When segmented, one beat for each five-second clip.", where: "Video steps, Video generation" },
+  "vid.beats": { label: "Director beats", what: "The accepted beats. When split into clips, one beat for each 5, 10 or 15 second clip.", where: "Video steps, Video generation" },
   "vid.voicelen": { label: "Voice recording length", what: "The length in seconds of the voice recording saved with the Voicesheet. Not sent to any step today.", where: "Video steps, Voicesheet" },
   "rules.locked": { label: "Locked rules block", what: "Built by code from the client red lines, your preserve and change rules, the went-too-far example and dossier sections 6 and 7 (each cut at 3,000 characters), and added unchanged after the prompt of every step. No AI rewrites it.", where: "Built by code from the customer account, the project inputs and the dossier" },
 };

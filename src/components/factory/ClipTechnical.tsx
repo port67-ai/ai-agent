@@ -4,14 +4,15 @@ import { TECHNICAL_SKILL_SLOTS } from "@/lib/factory/creative-skills";
 import { useState } from "react";
 import type { VideoPipeline,VideoPlan,VideoTarget } from "@/lib/factory/model";
 import { VIDEO_SKILLS, videoTargetOf } from "@/lib/factory/video-prompt-skills";
-import { parseClips } from "@/lib/factory/video-segments";
+import { parseClips, pipelineClipLength } from "@/lib/factory/video-segments";
 import { matchBeatAssets } from "@/lib/factory/video-images";
 import type { LibraryImage } from "./ImageLibrary";
 import { assetUrl,downloadAssets,downloadText } from "./asset-downloads";
 import { VideoAgentPicker, savedTarget } from "./VideoAgentPicker";
 
 export function ClipTechnical({pipeline,cid,images,busy,onSave}:{pipeline:VideoPipeline;cid:string;images:LibraryImage[];busy:boolean;onSave:(payload:Record<string,unknown>)=>Promise<VideoPlan|undefined>}){
- const clips=parseClips(pipeline.beats!.text,pipeline.duration);
+ const clipLen=pipelineClipLength(pipeline)||5;
+ const clips=parseClips(pipeline.beats!.text,pipeline.duration,clipLen);
  const cacheKey="port67-clip:"+cid+":"+pipeline.beats!.revision;
  const [index,setIndex]=useState(()=>{try{const n=Number(sessionStorage.getItem(cacheKey));if(clips.some(c=>c.index===n))return n;}catch{}return clips[0]?.index||0;});
  const initial=pipeline.technicalClips?.[String(index)];
@@ -28,7 +29,7 @@ export function ClipTechnical({pipeline,cid,images,busy,onSave}:{pipeline:VideoP
  const changed=!!entry&&(!target||videoTargetOf(entry.videoTarget)!==target||!entry.skillVersion?.startsWith(VIDEO_SKILLS[target].version)||JSON.stringify(entry.assetIds||[])!==JSON.stringify(selected.map(i=>i.id)));
  const disabled=busy||working;
  function choose(n:number){const c=clips.find(x=>x.index===n)!;const saved=pipeline.technicalClips?.[String(n)];setIndex(n);setExpanded(n);try{sessionStorage.setItem(cacheKey,String(n));}catch{}setTarget(saved?.videoTarget?savedTarget(saved.videoTarget):target);setIds(saved?.assetIds||matchBeatAssets(c.text,images).ids);setDraft(saved?.text||"");setMessage("");}
- async function pack(text:string,assets:LibraryImage[],accepted:boolean){if(!clip)return;await downloadAssets(cid,assets,"clip-"+String(index).padStart(2,"0")+"-"+clip.start+"-"+clip.end+"s-"+target,[{name:"director-beat.txt",text:clip.text},{name:"technical-prompt.txt",text},{name:"generation-settings.txt",text:"Model: "+target+"\nDuration: 5 seconds\nAspect ratio: "+pipeline.aspectRatio+"\nTimeline: "+clip.start+"-"+clip.end+"s\nStatus: "+(accepted?"Accepted":"Draft - review before use")+"\nOpening: "+clip.opening+"\nClosing: "+clip.closing+"\nTransition: "+clip.transition}],true);}
+ async function pack(text:string,assets:LibraryImage[],accepted:boolean){if(!clip)return;await downloadAssets(cid,assets,"clip-"+String(index).padStart(2,"0")+"-"+clip.start+"-"+clip.end+"s-"+target,[{name:"director-beat.txt",text:clip.text},{name:"technical-prompt.txt",text},{name:"generation-settings.txt",text:"Model: "+target+"\nDuration: "+clipLen+" seconds\nAspect ratio: "+pipeline.aspectRatio+"\nTimeline: "+clip.start+"-"+clip.end+"s\nStatus: "+(accepted?"Accepted":"Draft - review before use")+"\nOpening: "+clip.opening+"\nClosing: "+clip.closing+"\nTransition: "+clip.transition}],true);}
  async function generate(){if(!clip||!target)return;if(!window.confirm("Generate technical prompt for clip "+index+"? This may incur AI drafting costs."))return;setWorking(true);setMessage("");try{const result=await onSave({action:"pipeline-generate",stage:"technical",clipIndex:index,videoTarget:target,assetIds:selected.map(i=>i.id)});const saved=result?.pipeline?.technicalClips?.[String(index)];if(!saved)throw Error("No clip prompt saved. Check the generation error.");setDraft(saved.text);await pack(saved.text,selected,false);setMessage("Clip draft saved and download requested. Review before use.");}catch(e){setMessage((e as Error).message);}finally{setWorking(false);}}
  async function accept(){if(!entry||changed||!target)return;setWorking(true);setMessage("");try{const result=await onSave({action:"pipeline-accept",stage:"technical",clipIndex:index,videoTarget:target,assetIds:selected.map(i=>i.id),revision:entry.revision,text:draft});const saved=result?.pipeline?.technicalClips?.[String(index)];if(!saved?.accepted)throw Error("Clip not accepted");setDraft(saved.text);setMessage("Clip accepted.");}catch(e){setMessage((e as Error).message);}finally{setWorking(false);}}
  async function download(){if(!entry||changed)return;setWorking(true);setMessage("");try{await pack(entry.text,selected,entry.accepted);setMessage("Download requested.");}catch(e){setMessage((e as Error).message);}finally{setWorking(false);}}

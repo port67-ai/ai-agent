@@ -414,3 +414,6 @@ CHG-0146, proposed and uncommitted. Video steps now run References, Project asse
 
 
 CHG-0147, proposed and uncommitted. In Project assets, open an image and press Describe with AI (or Describe all undescribed with AI in the gallery). Check the detailed description, filming notes and never-change list against the picture, correct anything wrong and press Save profile. The model is the one set in the Written sheets AI agent box and must be able to see images (OpenAI, Gemini or Claude). Then select the assets in Scripting and develop the script; the agent uses each profile for exact description and staging. Profiling an asset makes an existing Video generation pipeline out of date, so regenerate Project information afterwards.
+
+
+CHG-0148, proposed and uncommitted. In Video generation, Project information now shows Production settings: enter the total duration, choose the Clip duration (Total duration, or 5, 10 or 15 second clips; the duration must divide evenly) and the Aspect ratio from dropdowns; the ratio options name the channels each suits, and one line underneath confirms the clips and ratio. Changing these after Project information is generated marks it out of date, as before. Older plans made with the five-second checkbox open as 5s clips.

@@ -3,6 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PromptsSection, ReferencesSection, ScriptAssets, ScriptSection, SheetsSection } from "../src/components/factory/VideoStepsSections";
 import { VideoAgentPicker } from "../src/components/factory/VideoAgentPicker";
+import { ProductionSettings } from "../src/components/factory/ProductionSettings";
 import type { VideoPlan } from "../src/lib/factory/model";
 
 // Video steps sections (CHG-0115): static render checks.
@@ -74,4 +75,17 @@ assert.match(none, /Choose MAGI-2 or Seedance 2\.5 to continue\./);
 const magi = renderToStaticMarkup(<VideoAgentPicker value="magi-2" onChange={() => {}} />);
 assert.match(magi, /aria-checked="true" class="w-agentpick-option selected"/);
 assert.doesNotMatch(magi, /to continue/);
+// CHG-0148: total duration or 5, 10 or 15 second clips, and aspect ratios with their best channels.
+const ps = (duration: number, clip: 0 | 5 | 10 | 15, ratio = "9:16") => renderToStaticMarkup(<ProductionSettings duration={duration} clip={clip} aspectRatio={ratio} disabled={false} onDuration={() => {}} onClip={() => {}} onRatio={() => {}} />);
+const ten = ps(30, 10);
+assert.match(ten, /<select aria-label="Clip duration">/);
+for (const label of ["Total duration \\(one prompt\\)", "5-second clips", "10-second clips", "15-second clips"]) assert.match(ten, new RegExp(`<option[^>]*>${label}</option>`));
+assert.match(ten, /<option value="10" selected="">10-second clips<\/option>/);
+assert.match(ten, /3 clips: 0–10s · 10–20s · 20–30s\. 9:16 Vertical, best for Stories, Reels, TikTok, YouTube Shorts\./);
+assert.match(ps(15, 0, "16:9"), /One prompt for the full 15 seconds\. 16:9 Landscape, best for YouTube videos, presentations\./);
+assert.match(ps(25, 10), /role="alert">10-second clips need a total duration divisible by 10/);
+assert.match(ten, /<select aria-label="Aspect ratio">/);
+for (const [r, best] of [["16:9", "Landscape: YouTube videos, presentations"], ["9:16", "Vertical: Stories, Reels, TikTok, YouTube Shorts"], ["1:1", "Square: Profile avatars, grid social feeds"], ["4:5", "Portrait: Vertical feed posts, such as Instagram portrait"], ["2.35:1", "Ultra-wide: Film and cinema"]])
+  assert.match(ten, new RegExp(`<option value="${r.replace(".", "\\.")}"[^>]*>${r.replace(".", "\\.")} ${best}</option>`), r);
+assert.match(ten, /<option value="9:16" selected="">/);
 console.log("video-steps-ui: all assertions passed");

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { BRAND_CONTINUITY_RULES, VIDEO_SKILLS } from "../src/lib/factory/video-prompt-skills";
 import { matchBeatAssets } from "../src/lib/factory/video-images";
 import { mediaInfo } from "../src/lib/factory/studio-media";
-import { clipRanges, clipHeader, parseClips } from "../src/lib/factory/video-segments";
+import { ASPECT_RATIOS, clipRanges, clipHeader, parseClips, pipelineClipLength, segmentInstructions } from "../src/lib/factory/video-segments";
+import { RATIOS } from "../src/lib/factory/video-pipeline";
 import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -358,6 +359,25 @@ async function main() {
   assert.equal((await get(referencePath)).status, 404);
   assert.equal(pipeline.beats, undefined);
   assert.equal(pipeline.technicalClips, undefined);
+  // CHG-0148: 10-second clips through the API; the setting is stored and drives the beats and clip prompts.
+  override = { text: info };
+  assert.equal((await pipe("info", "pipeline-generate", { duration: 25, aspectRatio: "9:16", clipSeconds: 10 })).status, 400, "25 is not divisible by 10");
+  assert.equal((await pipe("info", "pipeline-generate", { duration: 20, aspectRatio: "9:16", clipSeconds: 7 })).status, 400);
+  pipeline = await saveStage("info", "pipeline-generate", { duration: 20, aspectRatio: "9:16", clipSeconds: 10 });
+  assert.deepEqual([pipeline.segmented, pipeline.clipSeconds], [true, 10]);
+  pipeline = await saveStage("info", "pipeline-accept", { revision: pipeline.info.revision, text: info });
+  const tenBeats = clipRanges(20, 10).map((r) => clipHeader(r) + "\nOPENING: bakery\nCLOSING: bread\nTRANSITION: cut").join("\n\n");
+  override = { text: tenBeats };
+  pipeline = await saveStage("beats", "pipeline-generate");
+  assert.match(seen.at(-1)!.instructions, /MANDATORY TEN-SECOND CLIP FORMAT/);
+  pipeline = await saveStage("beats", "pipeline-accept", { revision: pipeline.beats.revision, text: tenBeats });
+  override = { text: clipHeader(clipRanges(20, 10)[1]) + "\nOPENING: bakery\nCLOSING: bread\nTRANSITION: cut\nCamera: 35mm" };
+  pipeline = await saveStage("technical", "pipeline-generate", { clipIndex: 2, videoTarget: "seedance-2.5" });
+  assert.match(seen.at(-1)!.instructions, /exactly 10 seconds/);
+  assert.match(seen.at(-1)!.input, /<production_settings>{"duration":10,[^<]*"clipSeconds":10,"projectDuration":20}/);
+  override = { text: info };
+  pipeline = await saveStage("info", "pipeline-generate", { duration: 20, aspectRatio: "16:9", clipSeconds: 0 });
+  assert.deepEqual([pipeline.segmented, pipeline.clipSeconds], [undefined, undefined], "total duration: one prompt, no clips");
   override = undefined;
   console.log("video-steps: all assertions passed");
 }
@@ -372,7 +392,21 @@ for(const duration of [15,20,25,30]) {
   assert.throws(()=>parseClips(output.replace("TRANSITION: match cut",""),duration),/requires TRANSITION/);
   assert.throws(()=>parseClips(output.replace("[0-5s]","[0-4s]"),duration),/Invalid segment timing/);
 }
-assert.throws(()=>clipRanges(17),/divisible by five/);
+assert.throws(()=>clipRanges(17),/divisible by 5/);
+// CHG-0148: 10 and 15 second clips.
+assert.deepEqual(clipRanges(30,10).map(r=>[r.start,r.end]),[[0,10],[10,20],[20,30]]);
+assert.deepEqual(clipRanges(30,15).map(r=>[r.start,r.end]),[[0,15],[15,30]]);
+assert.throws(()=>clipRanges(25,10),/10-second clips need a duration divisible by 10/);
+assert.throws(()=>clipRanges(20,7),/Choose 5, 10 or 15 second clips/);
+{const ten=clipRanges(20,10).map(r=>clipHeader(r)+"\nOPENING: a\nCLOSING: b\nTRANSITION: c").join("\n\n");
+ assert.equal(parseClips(ten,20,10).length,2);
+ assert.throws(()=>parseClips(ten,20,5),/Expected 4 timed SEGMENT blocks/);
+ assert.match(segmentInstructions(20,false,10),/MANDATORY TEN-SECOND CLIP FORMAT[\s\S]*SEGMENT 01 \[0-10s\]; SEGMENT 02 \[10-20s\]/);
+ assert.match(segmentInstructions(15,true,15),/standalone fifteen-second model-ready prompt/);}
+assert.equal(pipelineClipLength({segmented:true}),5,"older segmented plans are 5-second clips");
+assert.equal(pipelineClipLength({segmented:true,clipSeconds:15}),15);
+assert.equal(pipelineClipLength({}),0,"not segmented: one prompt for the whole duration");
+assert.equal(ASPECT_RATIOS.map(a=>a.ratio).join(" "),RATIOS.join(" "),"every allowed ratio has channel guidance");
 
 // Match multiple references on one line, full titles and case-insensitive identifiers.
 const referenceFixtures=[{id:"a",name:"Fragrance",title:"Fragrance"},{id:"b",name:"raw-travertine-plinth",title:"Raw Travertine Plinth"},{id:"c",name:"Maya",title:"Maya"}];
