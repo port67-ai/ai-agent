@@ -214,3 +214,8 @@
 .w-profile { border-top: 1px solid var(--f-line); margin-top: 12px; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .w-profile-ok { color: #2f7d4f; font-weight: 600; }
 .w-profile-missing { color: #a3542a; }
+/* CHG-0148: production settings (duration, clip length, aspect ratio) in one compact row */
+.w-prodset { display: flex; flex-direction: column; gap: 4px; }
+.w-prodset-row { display: grid; grid-template-columns: minmax(130px, 160px) minmax(180px, 220px) minmax(220px, 1fr); gap: 12px; align-items: end; }
+.w-prodset-row select { width: 100%; }
+@media (max-width: 640px) { .w-prodset-row { grid-template-columns: 1fr; } }

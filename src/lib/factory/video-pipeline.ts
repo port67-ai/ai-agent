@@ -1,4 +1,4 @@
-import { clipRanges, clipHeader, parseClips, segmentInstructions } from "./video-segments";
+import { clipHeader, clipLengthOf, clipRanges, parseClips, pipelineClipLength, segmentInstructions } from "./video-segments";
 import { styleOf, styleContext } from "./style-reference";
 import { createHash, randomUUID } from "node:crypto";
 import type { BrandIntelVersion, Commission, CustomerAccount, Generation, PipelineStage, VideoImage, VideoPipeline, VideoPlan } from "./model";
@@ -25,7 +25,11 @@ function settings(d: Record<string, unknown>) {
   const duration = Number(d.duration), aspectRatio = String(d.aspectRatio || "");
   if (!Number.isInteger(duration) || duration < 3 || duration > 120) throw new Error("Choose a whole-number duration from 3 to 120 seconds");
   if (!RATIOS.includes(aspectRatio)) throw new Error("Choose an aspect ratio");
-  const segmented=d.segmented===true; if(segmented) clipRanges(duration); return { duration, aspectRatio, ...(segmented?{segmented:true}:{}) };
+  // CHG-0148: clip length 5, 10 or 15 seconds, or 0 for one prompt covering the whole duration. Older callers send segmented=true for 5.
+  const length = d.clipSeconds !== undefined ? clipLengthOf(Number(d.clipSeconds)) : d.segmented === true ? 5 : 0;
+  if (d.clipSeconds !== undefined && Number(d.clipSeconds) !== 0 && !length) throw new Error("Choose the total duration or 5, 10 or 15 second clips");
+  if (length) clipRanges(duration, length);
+  return { duration, aspectRatio, ...(length ? { segmented: true, clipSeconds: length } : {}) };
 }
 function selected(images: VideoImage[], value: unknown) {
   if (!Array.isArray(value) || value.some(x => typeof x !== "string") || new Set(value).size !== value.length) throw new Error("Choose valid project assets");
@@ -75,9 +79,10 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   const images = imagesOf(db, c.commission.id), style=styleOf(db,c.commission.id), data = source(c, plan, images,style), key = hash(data);
   const p = plan.pipeline;
   gate(p, stage, key);
-  const spec = stage === "info" && d.action === "pipeline-generate" ? settings(d) : p ? { duration: p.duration, aspectRatio: p.aspectRatio, segmented:p.segmented===true } : (() => { throw new Error("Generate project information first"); })();
+  const spec = stage === "info" && d.action === "pipeline-generate" ? settings(d) : p ? { duration: p.duration, aspectRatio: p.aspectRatio, ...(p.segmented ? { segmented: true, clipSeconds: pipelineClipLength(p) } : {}) } : (() => { throw new Error("Generate project information first"); })();
+  const clipLen = pipelineClipLength(spec);
   const clipIndex = stage==="technical" && spec.segmented ? Number(d.clipIndex) : 0;
-  const clips = clipIndex ? parseClips(p!.beats!.text,spec.duration) : [];
+  const clips = clipIndex ? parseClips(p!.beats!.text,spec.duration,clipLen) : [];
   const clip = clips.find(x=>x.index===clipIndex);
   if(stage==="technical"&&spec.segmented&&!clip) throw Error("Select an accepted director clip");
   const previous = clip ? p?.technicalClips?.[String(clipIndex)] : p?.technical;
@@ -87,7 +92,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   if (stage === "technical" && d.action === "pipeline-generate" && d.videoTarget !== "magi-2" && d.videoTarget !== "seedance-2.5") throw new Error("Choose the video production agent, MAGI-2 or Seedance 2.5, before generating the technical prompt");
   const target = videoTargetOf(d.videoTarget ?? previous?.videoTarget);
   const skill = VIDEO_SKILLS[target];
-  if (stage === "technical" && d.action === "pipeline-generate" && ((clip?5:spec.duration) < 4 || assets.length > (target === "seedance-2.5" ? 9 : 10) || (target === "magi-2" && ((clip?5:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("Selected skill requires at least 4 seconds, supported aspect ratio and reference count; MAGI-2 is conservatively limited to 4–30 seconds and 16:9 or 9:16.");
+  if (stage === "technical" && d.action === "pipeline-generate" && ((clip?clipLen:spec.duration) < 4 || assets.length > (target === "seedance-2.5" ? 9 : 10) || (target === "magi-2" && ((clip?clipLen:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("Selected skill requires at least 4 seconds, supported aspect ratio and reference count; MAGI-2 is conservatively limited to 4–30 seconds and 16:9 or 9:16.");
   const slot = PIPELINE_SLOTS[stage];
   const targetSlot = TECHNICAL_SKILL_SLOTS[target];
   const targetPrompt = stage === "technical" ? await effectivePrompt(repo, targetSlot) : undefined;
@@ -104,8 +109,8 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     if (creativeSkill && !prompt.isDefault) creativeVersion = creativeSkill.version + ":" + hash(prompt.body).slice(0, 16);
     const input = stage === "info" ? data : stage !== "technical" ? JSON.stringify({ approvedProjectInformation:p!.info!.text, approvedCreative:approvedCreative(p), assetCatalogue:metadata(images), selectedReferences:metadata(assets) }) : JSON.stringify({ approvedProjectInformation: p!.info!.text, approvedCreative:approvedCreative(p), approvedDirectorScript: p!.beats!.text, selectedClip:clip, previousClip:clip?clips[clipIndex-2]:undefined, nextClip:clip?clips[clipIndex]:undefined, selectedAssets: metadata(assets).map((a,i)=>({...a, attachment: "@Image"+(i+1)})), videoTarget: target });
     const result = await meteredInvoke(repo, { accountId: c.customer.id, workspaceId: c.ws, projectId: c.commission.id, runId: randomUUID() }, slot, "synthesis", sel, c.actor, c.deps, {
-      instructions: body + "\n\n" + lockedRules(c.customer, c.commission, c.dossier) + (stage === "technical" ? "\n\nSelected skill governs model formatting, subject to approved brand and creative requirements: "+targetPrompt!.body + "\n" + CONTRACTS[targetSlot] : "") + "\n\n" + CONTRACTS[slot] + (clip?"\nOVERRIDING CLIP CONTRACT: generate ONLY "+clipHeader(clip)+" as the first line, then OPENING:, CLOSING:, TRANSITION: and one standalone five-second technical prompt. Use only selected model attachment aliases. Preserve accepted actions, camera positioning, lens, movement, lighting, timing, sound and adjacent continuity. Total project duration is context only; this output is exactly five seconds. No other segment headers.":spec.segmented && stage==="beats"?segmentInstructions(spec.duration,false):"") + "\n\n" + BRAND_CONTINUITY_RULES,
-      input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify({...spec,...(clip?{duration:5,projectDuration:spec.duration}: {})}) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
+      instructions: body + "\n\n" + lockedRules(c.customer, c.commission, c.dossier) + (stage === "technical" ? "\n\nSelected skill governs model formatting, subject to approved brand and creative requirements: "+targetPrompt!.body + "\n" + CONTRACTS[targetSlot] : "") + "\n\n" + CONTRACTS[slot] + (clip?"\nOVERRIDING CLIP CONTRACT: generate ONLY "+clipHeader(clip)+" as the first line, then OPENING:, CLOSING:, TRANSITION: and one standalone "+clipLen+"-second technical prompt. Use only selected model attachment aliases. Preserve accepted actions, camera positioning, lens, movement, lighting, timing, sound and adjacent continuity. Total project duration is context only; this output is exactly "+clipLen+" seconds. No other segment headers.":spec.segmented && stage==="beats"?segmentInstructions(spec.duration,false,clipLen):"") + "\n\n" + BRAND_CONTINUITY_RULES,
+      input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify({...spec,...(clip?{duration:clipLen,projectDuration:spec.duration}: {})}) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
       schema: { type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string" } } }, name: "port67_pipeline_" + stage, maxOutputTokens: 12000, reasoningEffort: "low", timeoutMs: 150000
     });
     if (result.error) throw new Error(result.error);
@@ -125,7 +130,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   }
   if (stage === "technical" && target === "magi-2" && output.length >= 15000) throw new Error("MAGI-2 prompts must be under 15,000 characters");
   checkText(stage, output, assets);
-  if(clip){ const header=clipHeader(clip); if(!output.startsWith(header+"\n"))throw Error("Technical output must start with "+header); parseClips(output.replace(header,"SEGMENT 01 [0-5s]"),5); } else if(spec.segmented && stage==="beats") parseClips(output,spec.duration);
+  if(clip){ const header=clipHeader(clip); if(!output.startsWith(header+"\n"))throw Error("Technical output must start with "+header); parseClips(output.replace(header,"SEGMENT 01 [0-"+clipLen+"s]"),clipLen,clipLen); } else if(spec.segmented && stage==="beats") parseClips(output,spec.duration,clipLen);
   return repo.mutate(c.ws, current => {
     const latest = findPlan(current, c.commission.id, c.generation);
     if (!latest || hash(source(c, latest, imagesOf(current, c.commission.id),styleOf(current,c.commission.id))) !== key || JSON.stringify(latest.pipeline || null) !== snapshot) throw new Error("Project or pipeline changed; reload and try again");

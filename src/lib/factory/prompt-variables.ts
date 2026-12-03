@@ -67,7 +67,7 @@ export const VARIABLES: VarInfo[] = [
   { name: "story_bible", label: "Story Bible", what: "The accepted Story Bible: the story, characters and world. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.story" },
   { name: "scenecraft", label: "Scenecraft", what: "The accepted scene plan. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.scene" },
   { name: "voicesheet", label: "Voicesheet", what: "The accepted plan for voices and dialogue. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.voice" },
-  { name: "director_beats", label: "Director beats", what: "The accepted beats. When the project is segmented, one beat for each five-second clip. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.beats" },
+  { name: "director_beats", label: "Director beats", what: "The accepted beats. When the project is split into clips, one beat for each 5, 10 or 15 second clip. Says (not accepted yet) until you accept it.", from: "Video steps, Video generation", group: "video", block: "vid.beats" },
 ];
 
 export const GROUP_LABEL: Record<VarGroup, string> = { account: "Customer account", dossier: "Brand Intelligence dossier", project: "Project details", answers: "Saved project answers", video: "Age group and video work so far" };
