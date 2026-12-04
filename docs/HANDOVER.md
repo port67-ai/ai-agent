@@ -420,3 +420,6 @@ CHG-0148, proposed and uncommitted. In Video generation, Project information now
 
 
 CHG-0149, proposed and uncommitted. When you download a clip ZIP or the production package, the images are named 01-Image1, 02-Image2 and so on, the prompt says @Image1, @Image2 for the same assets, and asset-manifest.txt starts with the upload order. Upload the files to Artlist or Higgsfield in that order, then paste the prompt. If the manifest ends with a CHECK line, the prompt names an asset you did not select: select it and download again. At most 10 assets per generation. If a clip needs more, the beats stage and the clip show a warning; the fix is to halve the clip duration in Project information and regenerate. That is the only reason to shorten the clips.
+
+
+CHG-0150, proposed and uncommitted. With Seedance 2.5 chosen, the ZIP names the files 01-img1.png, 02-img2.jpg and the prompt says @img1, @img2; with MAGI-2 it stays 01-Image1.png and @Image1. Upload in the order shown at the top of asset-manifest.txt.

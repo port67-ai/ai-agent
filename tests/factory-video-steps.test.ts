@@ -420,5 +420,7 @@ assert.match(BRAND_CONTINUITY_RULES,/Do not infer branding from company names/);
 assert.match(BRAND_CONTINUITY_RULES,/do not generate substitute branding/);
 assert.match(BRAND_CONTINUITY_RULES,/compositing the original artwork/);
 assert.match(VIDEO_SKILLS["seedance-2.5"].instructions,/GEOMETRY MAP/);
+assert.match(VIDEO_SKILLS["seedance-2.5"].instructions,/Use @img1, @img2/,"Seedance reads @img aliases (CHG-0150)");
+assert.match(VIDEO_SKILLS["magi-2"].instructions,/Use @Image1, @Image2/);
 assert.match(VIDEO_SKILLS["magi-2"].instructions,/sole visual authority for branding/);
 assert.doesNotMatch(VIDEO_SKILLS["magi-2"].instructions,/No text, no subtitles, no logos/);

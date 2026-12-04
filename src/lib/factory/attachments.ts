@@ -6,46 +6,52 @@
 import { CLIP_LENGTHS } from "./video-segments";
 
 export const MAX_ATTACHMENTS = 10;
-export const alias = (n: number) => `@Image${n}`;
+// CHG-0150: each video model has its own reference word. Seedance 2.5 reads @img1, @img2; MAGI-2 reads @Image1, @Image2.
+export type AliasTarget = "seedance-2.5" | "magi-2";
+export const aliasWord = (target?: AliasTarget | "") => (target === "seedance-2.5" ? "img" : "Image");
+export const alias = (n: number, target?: AliasTarget | "") => `@${aliasWord(target)}${n}`;
 const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4" };
-/** The downloaded file for attachment n: sorts in upload order and carries the alias, e.g. 01-Image1.png. */
-export const attachmentFilename = (n: number, mime: string) => `${String(n).padStart(2, "0")}-Image${n}.${EXT[mime] || mime.split("/")[1] || "bin"}`;
+/** The downloaded file for attachment n: sorts in upload order and carries the alias, e.g. 01-Image1.png, or 01-img1.png for Seedance. */
+export const attachmentFilename = (n: number, mime: string, target?: AliasTarget | "") => `${String(n).padStart(2, "0")}-${aliasWord(target)}${n}.${EXT[mime] || mime.split("/")[1] || "bin"}`;
 
 type Named = { name: string; title?: string };
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Rewrite every reference to a selected asset into its @ImageN alias: @name, @Full Title, the markdown form @[Title](x),
- * and loose spellings of the alias itself (@image 2, @Image_2, @[Image 2](image_2)). Returns any @ reference left unresolved.
+ * Rewrite every reference to a selected asset into the chosen model's alias (@Image2 for MAGI-2, @img2 for Seedance 2.5):
+ * @name, @Full Title, the markdown form @[Title](x), and either model's alias or a loose spelling of it (@image 2, @Image_2, @img2).
+ * Returns any @ reference left unresolved.
  */
-export function withAliases(text: string, assets: Named[]): { text: string; unresolved: string[] } {
+export function withAliases(text: string, assets: Named[], target?: AliasTarget | ""): { text: string; unresolved: string[] } {
+  const alias_ = (k: number) => alias(k, target);
   const n = assets.length;
   let out = text;
   // Markdown mentions: @[label](target)
   out = out.replace(/@\[([^\]\n]{1,80})\]\([^)\n]{0,80}\)/g, (m, label: string) => {
-    const num = label.match(/^\s*image[\s_-]*(\d{1,2})\s*$/i);
-    if (num && Number(num[1]) >= 1 && Number(num[1]) <= n) return alias(Number(num[1]));
+    const num = label.match(/^\s*im(?:a?ge|g)[\s_-]*(\d{1,2})\s*$/i);
+    if (num && Number(num[1]) >= 1 && Number(num[1]) <= n) return alias_(Number(num[1]));
     const k = assets.findIndex((a) => [a.name, a.title || ""].some((x) => x && x.toLowerCase() === label.trim().toLowerCase()));
-    return k >= 0 ? alias(k + 1) : m;
+    return k >= 0 ? alias_(k + 1) : m;
   });
-  // Loose alias spellings: @image 2, @Image_2, @IMAGE-2
-  out = out.replace(/@image[\s_-]*(\d{1,2})\b/gi, (m, d: string) => (Number(d) >= 1 && Number(d) <= n ? alias(Number(d)) : m));
+  // Either model's alias and loose spellings: @image 2, @Image_2, @IMAGE-2, @img2, @Img 2
+  out = out.replace(/@im(?:age|g)[\s_-]*(\d{1,2})\b/gi, (m, d: string) => (Number(d) >= 1 && Number(d) <= n ? alias_(Number(d)) : m));
   // Names and full titles, longest first, so "@Raw Travertine Plinth" is not cut short by "@Raw".
   const keys = assets.flatMap((a, i) => [a.name, a.title || ""].filter(Boolean).map((k) => ({ k, i })))
-    .filter((x) => !/^image\d+$/i.test(x.k)).sort((a, b) => b.k.length - a.k.length);
-  for (const { k, i } of keys) out = out.replace(new RegExp(`(^|[\\s(,;:"'])@${esc(k)}(?![A-Za-z0-9_-])`, "gi"), (_m, pre: string) => `${pre}${alias(i + 1)}`);
+    .filter((x) => !/^im(?:age|g)\d+$/i.test(x.k)).sort((a, b) => b.k.length - a.k.length);
+  for (const { k, i } of keys) out = out.replace(new RegExp(`(^|[\\s(,;:"'])@${esc(k)}(?![A-Za-z0-9_-])`, "gi"), (_m, pre: string) => `${pre}${alias_(i + 1)}`);
+  const word = aliasWord(target);
   const unresolved = [...new Set([...out.matchAll(/(^|[\s(,;:"'])@(\[[^\]\n]*\]|[A-Za-z0-9_-]+)/g)].map((m) => m[2]).filter((x) => {
-    const d = x.match(/^Image(\d{1,2})$/);
+    const d = x.match(new RegExp(`^${word}(\\d{1,2})$`));
     return !(d && Number(d[1]) >= 1 && Number(d[1]) <= n);
   }))];
   return { text: out, unresolved };
 }
 
 /** The upload instructions written into every ordered download. */
-export function uploadOrder(assets: (Named & { mime: string; description?: string })[]): string {
+export function uploadOrder(assets: (Named & { mime: string; description?: string })[], target?: AliasTarget | ""): string {
   return [
-    `UPLOAD ORDER: upload these ${assets.length} file${assets.length === 1 ? "" : "s"} to the video tool in exactly this order. The prompt refers to them as @Image1, @Image2 and so on. Maximum ${MAX_ATTACHMENTS}.`,
-    ...assets.map((a, i) => `${i + 1}. ${attachmentFilename(i + 1, a.mime)} = ${alias(i + 1)} = @${a.name}${a.title && a.title !== a.name ? ` (${a.title})` : ""}${a.description ? ` | ${a.description}` : ""}`),
+    `UPLOAD ORDER: upload these ${assets.length} file${assets.length === 1 ? "" : "s"} to the video tool in exactly this order. The prompt refers to them as ${alias(1, target)}, ${alias(2, target)} and so on${target === "seedance-2.5" ? " (Seedance 2.5 format)" : target === "magi-2" ? " (MAGI-2 format)" : ""}. Maximum ${MAX_ATTACHMENTS}.`,
+    ...assets.map((a, i) => `${i + 1}. ${attachmentFilename(i + 1, a.mime, target)} = ${alias(i + 1, target)} = @${a.name}${a.title && a.title !== a.name ? ` (${a.title})` : ""}${a.description ? ` | ${a.description}` : ""}`),
   ].join("\n");
 }
 

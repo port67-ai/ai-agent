@@ -7,7 +7,7 @@ import type { Deps } from "./brand-intel-run";
 import { effectivePrompt } from "./agent-settings";
 import { CONTRACTS, fillPrompt } from "./agent-prompts";
 import { lockedRules, stepValues } from "./prompt-values";
-import { MAX_ATTACHMENTS, attachmentBudget } from "./attachments";
+import { MAX_ATTACHMENTS, alias, aliasWord, attachmentBudget, type AliasTarget } from "./attachments";
 import { meteredInvoke } from "./metered";
 import { cutShort, jsonOf } from "./audience-agent";
 import { videoContext } from "./video-steps";
@@ -37,13 +37,14 @@ function selected(images: VideoImage[], value: unknown) {
   return value.map(id => { const asset = images.find(i => i.id === id); if (!asset) throw new Error("A selected asset is no longer available in this project"); return asset; });
 }
 const metadata = (images: VideoImage[]) => images.map(i => ({ id: i.id, name: i.name, title: i.title || i.name, category: i.category || "Uncategorised", description: i.description, ...(i.profile?.locks ? { locks: i.profile.locks } : {}) }));
-function checkText(stage: PipelineStage, text: string, assets: VideoImage[]) {
+function checkText(stage: PipelineStage, text: string, assets: VideoImage[], target?: AliasTarget) {
   if (stage === "info") for (const tag of ["BRAND_CONTEXT", "COMMISSION_BRIEF", "AUDIENCE_PSYCHOLOGY", "CREATIVE_SEED_AND_ASSETS"]) {
     if (!text.includes("<" + tag + ">") || !text.includes("</" + tag + ">")) throw new Error("Project information must include all four labelled blocks");
   }
   if (stage === "technical") {
-    const names = new Set(assets.map((_, i) => "Image" + (i+1)));
-    const unknown = mentions(text).filter(n => !names.has(n));
+    // CHG-0150: the alias the chosen model reads (@Image1 for MAGI-2, @img1 for Seedance 2.5).
+    const names = new Set(assets.map((_, i) => (aliasWord(target) + (i+1)).toLowerCase()));
+    const unknown = mentions(text).filter(n => !names.has(n.toLowerCase()));
     if (unknown.length) throw new Error("Technical prompt uses an unselected or unknown asset: @" + unknown[0]);
   }
 }
@@ -110,7 +111,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     // Variables in the saved prompt are filled in here; versions are hashed from the saved text so they do not change with the project.
     const body = fillPrompt(prompt.body, stepValues({ customer: c.customer, commission: c.commission, generation: c.generation, dossier: c.dossier, plan, images, style }));
     if (creativeSkill && !prompt.isDefault) creativeVersion = creativeSkill.version + ":" + hash(prompt.body).slice(0, 16);
-    const input = stage === "info" ? data : stage !== "technical" ? JSON.stringify({ approvedProjectInformation:p!.info!.text, approvedCreative:approvedCreative(p), assetCatalogue:metadata(images), selectedReferences:metadata(assets) }) : JSON.stringify({ approvedProjectInformation: p!.info!.text, approvedCreative:approvedCreative(p), approvedDirectorScript: p!.beats!.text, selectedClip:clip, previousClip:clip?clips[clipIndex-2]:undefined, nextClip:clip?clips[clipIndex]:undefined, selectedAssets: metadata(assets).map((a,i)=>({...a, attachment: "@Image"+(i+1)})), videoTarget: target });
+    const input = stage === "info" ? data : stage !== "technical" ? JSON.stringify({ approvedProjectInformation:p!.info!.text, approvedCreative:approvedCreative(p), assetCatalogue:metadata(images), selectedReferences:metadata(assets) }) : JSON.stringify({ approvedProjectInformation: p!.info!.text, approvedCreative:approvedCreative(p), approvedDirectorScript: p!.beats!.text, selectedClip:clip, previousClip:clip?clips[clipIndex-2]:undefined, nextClip:clip?clips[clipIndex]:undefined, selectedAssets: metadata(assets).map((a,i)=>({...a, attachment: alias(i+1, target)})), videoTarget: target });
     const result = await meteredInvoke(repo, { accountId: c.customer.id, workspaceId: c.ws, projectId: c.commission.id, runId: randomUUID() }, slot, "synthesis", sel, c.actor, c.deps, {
       instructions: body + "\n\n" + lockedRules(c.customer, c.commission, c.dossier) + (stage === "technical" ? "\n\nSelected skill governs model formatting, subject to approved brand and creative requirements: "+targetPrompt!.body + "\n" + CONTRACTS[targetSlot] : "") + "\n\n" + CONTRACTS[slot] + (clip?"\nOVERRIDING CLIP CONTRACT: generate ONLY "+clipHeader(clip)+" as the first line, then OPENING:, CLOSING:, TRANSITION: and one standalone "+clipLen+"-second technical prompt. Use only selected model attachment aliases. Preserve accepted actions, camera positioning, lens, movement, lighting, timing, sound and adjacent continuity. Total project duration is context only; this output is exactly "+clipLen+" seconds. No other segment headers.":spec.segmented && stage==="beats"?segmentInstructions(spec.duration,false,clipLen):"") + "\n\n" + BRAND_CONTINUITY_RULES,
       input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify({...spec,...(clip?{duration:clipLen,projectDuration:spec.duration}: {})}) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
@@ -132,7 +133,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     output = textOf(d.text); model = entry.model; creativeVersion = entry.skillVersion;
   }
   if (stage === "technical" && target === "magi-2" && output.length >= 15000) throw new Error("MAGI-2 prompts must be under 15,000 characters");
-  checkText(stage, output, assets);
+  checkText(stage, output, assets, target);
   if(clip){ const header=clipHeader(clip); if(!output.startsWith(header+"\n"))throw Error("Technical output must start with "+header); parseClips(output.replace(header,"SEGMENT 01 [0-"+clipLen+"s]"),clipLen,clipLen); } else if(spec.segmented && stage==="beats") parseClips(output,spec.duration,clipLen);
   return repo.mutate(c.ws, current => {
     const latest = findPlan(current, c.commission.id, c.generation);
