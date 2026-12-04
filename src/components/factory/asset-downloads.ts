@@ -1,4 +1,5 @@
 import type { LibraryImage } from "./ImageLibrary";
+import { MAX_ATTACHMENTS, attachmentFilename, uploadOrder, withAliases } from "@/lib/factory/attachments";
 
 export const assetUrl = (cid:string,i:LibraryImage) => "/api/factory/video-images/"+encodeURIComponent(cid)+"/"+encodeURIComponent(i.commissionId)+"/file/"+encodeURIComponent(i.id);
 const safe = (s:string) => s.replace(/[^a-zA-Z0-9_.-]+/g,"-").replace(/^\.+/,"").slice(0,100)||"asset";
@@ -18,15 +19,26 @@ export function zipBytes(files:FileEntry[]):Blob {
  const end=new Uint8Array(22),ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);
  return new Blob([...local,...central,end],{type:"application/zip"});
 }
+/** The files and texts of a download, before zipping. Ordered downloads (for a video tool) follow the attachment rules of CHG-0149. */
+export function prepareDownload(images:LibraryImage[],extras:{name:string;text:string}[],ordered:boolean){
+ if(ordered&&images.length>MAX_ATTACHMENTS)throw Error(`The video tools accept at most ${MAX_ATTACHMENTS} attachments. Select ${MAX_ATTACHMENTS} or fewer.`);
+ const filenames=images.map((i,index)=>"assets/"+(ordered?attachmentFilename(index+1,i.mime):safe(i.category||"Uncategorised")+"/"+assetFilename(i)));
+ if(!ordered)return {filenames,manifest:images.map((i,n)=>"@"+i.name+" => "+filenames[n]+" | "+(i.description||"")).join("\n"),texts:extras};
+ // Every asset reference in the prompts becomes its @ImageN alias, matching the renamed files.
+ const unresolved=new Set<string>();
+ const texts=extras.map(x=>{const r=withAliases(x.text,images);r.unresolved.forEach(u=>unresolved.add(u));return {name:x.name,text:r.text};});
+ const manifest=uploadOrder(images)+(unresolved.size?`\n\nCHECK: these references in the prompt are not among the selected assets: ${[...unresolved].map(u=>"@"+u).join(", ")}. Select the asset and download again, or edit the prompt.`:"");
+ return {filenames,manifest,texts};
+}
 export async function downloadAssets(cid:string,images:LibraryImage[],name:string,extras:{name:string;text:string}[]=[],ordered=false) {
  const total=images.reduce((n,i)=>n+i.bytes,0);if(total>150*1024*1024)throw Error("Select a smaller batch (maximum 150 MB per ZIP).");
- const files:FileEntry[]=[],manifest:string[]=[];
+ const plan=prepareDownload(images,extras,ordered);
+ const files:FileEntry[]=[];
  for(const [index,i] of images.entries()){
   const r=await fetch(assetUrl(cid,i),{cache:"no-store"});if(!r.ok)throw Error("Unable to download "+i.name);
-  const data=new Uint8Array(await r.arrayBuffer());const filename="assets/"+(ordered?String(index+1).padStart(2,"0")+"-":safe(i.category||"Uncategorised")+"/")+assetFilename(i);
-  files.push({name:filename,data});manifest.push((ordered?"@Image"+(index+1)+" / ":"")+"@"+i.name+" => "+filename+" | "+(i.description||""));
+  files.push({name:plan.filenames[index],data:new Uint8Array(await r.arrayBuffer())});
  }
- const enc=new TextEncoder();files.push({name:"asset-manifest.txt",data:enc.encode(manifest.join("\n"))});
- for(const x of extras)files.push({name:x.name,data:enc.encode(x.text)});
+ const enc=new TextEncoder();files.push({name:"asset-manifest.txt",data:enc.encode(plan.manifest)});
+ for(const x of plan.texts)files.push({name:x.name,data:enc.encode(x.text)});
  saveBlob(safe(name)+".zip",zipBytes(files));
 }

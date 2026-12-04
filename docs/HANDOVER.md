@@ -417,3 +417,6 @@ CHG-0147, proposed and uncommitted. In Project assets, open an image and press D
 
 
 CHG-0148, proposed and uncommitted. In Video generation, Project information now shows Production settings: enter the total duration, choose the Clip duration (Total duration, or 5, 10 or 15 second clips; the duration must divide evenly) and the Aspect ratio from dropdowns; the ratio options name the channels each suits, and one line underneath confirms the clips and ratio. Changing these after Project information is generated marks it out of date, as before. Older plans made with the five-second checkbox open as 5s clips.
+
+
+CHG-0149, proposed and uncommitted. When you download a clip ZIP or the production package, the images are named 01-Image1, 02-Image2 and so on, the prompt says @Image1, @Image2 for the same assets, and asset-manifest.txt starts with the upload order. Upload the files to Artlist or Higgsfield in that order, then paste the prompt. If the manifest ends with a CHECK line, the prompt names an asset you did not select: select it and download again. At most 10 assets per generation. If a clip needs more, the beats stage and the clip show a warning; the fix is to halve the clip duration in Project information and regenerate. That is the only reason to shorten the clips.

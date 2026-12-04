@@ -7,6 +7,7 @@ import type { Deps } from "./brand-intel-run";
 import { effectivePrompt } from "./agent-settings";
 import { CONTRACTS, fillPrompt } from "./agent-prompts";
 import { lockedRules, stepValues } from "./prompt-values";
+import { MAX_ATTACHMENTS, attachmentBudget } from "./attachments";
 import { meteredInvoke } from "./metered";
 import { cutShort, jsonOf } from "./audience-agent";
 import { videoContext } from "./video-steps";
@@ -92,7 +93,9 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   if (stage === "technical" && d.action === "pipeline-generate" && d.videoTarget !== "magi-2" && d.videoTarget !== "seedance-2.5") throw new Error("Choose the video production agent, MAGI-2 or Seedance 2.5, before generating the technical prompt");
   const target = videoTargetOf(d.videoTarget ?? previous?.videoTarget);
   const skill = VIDEO_SKILLS[target];
-  if (stage === "technical" && d.action === "pipeline-generate" && ((clip?clipLen:spec.duration) < 4 || assets.length > (target === "seedance-2.5" ? 9 : 10) || (target === "magi-2" && ((clip?clipLen:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("Selected skill requires at least 4 seconds, supported aspect ratio and reference count; MAGI-2 is conservatively limited to 4–30 seconds and 16:9 or 9:16.");
+  // CHG-0149: at most 10 attachments per generation; the advice is to halve the clip duration.
+  if (stage === "technical" && d.action === "pipeline-generate" && assets.length > MAX_ATTACHMENTS) throw new Error(attachmentBudget(spec.duration, clipLen, [{ index: clip?.index ?? 1, start: clip?.start ?? 0, end: clip?.end ?? spec.duration, count: assets.length }]).message);
+  if (stage === "technical" && d.action === "pipeline-generate" && ((clip?clipLen:spec.duration) < 4 || (target === "magi-2" && ((clip?clipLen:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("The selected video model needs at least 4 seconds; MAGI-2 is limited to 4–30 seconds and 16:9 or 9:16.");
   const slot = PIPELINE_SLOTS[stage];
   const targetSlot = TECHNICAL_SKILL_SLOTS[target];
   const targetPrompt = stage === "technical" ? await effectivePrompt(repo, targetSlot) : undefined;
