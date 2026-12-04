@@ -543,3 +543,6 @@ CHG-0148 (FAC-VWS-030) lets producers generate the full duration as one prompt o
 
 
 CHG-0149 (FAC-VWS-030) applies the attachment rules: at most 10 per generation, @Image1.. numbering in selection order, downloaded files renamed to match and listed in upload order with the prompt rewritten to the aliases, and a warning with the advice to halve the clip duration only when a clip needs more than 10 assets. Proposed and uncommitted. Tests pass in the sandbox apart from the environment-dependent factory-config test.
+
+
+CHG-0150 (FAC-VWS-030) uses @img1, @img2 for Seedance 2.5 and @Image1, @Image2 for MAGI-2, in the generated prompt, the downloaded prompt texts and the downloaded file names. Proposed and uncommitted.

@@ -52,4 +52,18 @@ assert.equal(loose.texts[0].text, "@fragrance", "library downloads are not renam
 assert.match(loose.filenames[0], /^assets\/Uncategorised\/fragrance\.png$/);
 const eleven = Array.from({ length: 11 }, (_, i) => ({ ...(lib as unknown as object[])[0], id: "x" + i, name: "a" + i })) as never as Parameters<typeof prepareDownload>[0];
 assert.throws(() => prepareDownload(eleven, [], true), /at most 10 attachments/);
+// CHG-0150: Seedance 2.5 reads @img1, @img2; MAGI-2 reads @Image1, @Image2. Either form, or a loose spelling, becomes the chosen model's.
+assert.equal(alias(2, "seedance-2.5"), "@img2");
+assert.equal(alias(2, "magi-2"), "@Image2");
+assert.equal(attachmentFilename(3, "image/png", "seedance-2.5"), "03-img3.png");
+const sd = withAliases("Open on @fragrance, then @Image2, @image 3, @[Image 1](image_1) and @Img2.", assets, "seedance-2.5");
+assert.equal(sd.text, "Open on @img1, then @img2, @img3, @img1 and @img2.");
+assert.deepEqual(sd.unresolved, []);
+assert.equal(withAliases("@img1 and @fragrance", assets, "magi-2").text, "@Image1 and @Image1", "a Seedance prompt switched to MAGI-2 is converted back");
+assert.deepEqual(withAliases("@img4", assets, "seedance-2.5").unresolved, ["img4"], "out of range is flagged");
+assert.match(uploadOrder(assets, "seedance-2.5"), /^UPLOAD ORDER: [^\n]*refers to them as @img1, @img2 and so on \(Seedance 2\.5 format\)\. Maximum 10\.\n1\. 01-img1\.png = @img1 = @fragrance/);
+const sdPlan = prepareDownload(lib, [{ name: "technical-prompt.txt", text: "@Image1 beside @Raw Travertine Plinth" }], true, "seedance-2.5");
+assert.deepEqual(sdPlan.filenames, ["assets/01-img1.png", "assets/02-img2.jpg", "assets/03-img3.webp"]);
+assert.equal(sdPlan.texts[0].text, "@img1 beside @img2");
+assert.doesNotMatch(sdPlan.manifest, /CHECK:/);
 console.log("attachments: aliases, renamed files, upload order and the 10-asset rule passed");

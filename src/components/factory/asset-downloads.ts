@@ -1,5 +1,5 @@
 import type { LibraryImage } from "./ImageLibrary";
-import { MAX_ATTACHMENTS, attachmentFilename, uploadOrder, withAliases } from "@/lib/factory/attachments";
+import { MAX_ATTACHMENTS, attachmentFilename, uploadOrder, withAliases, type AliasTarget } from "@/lib/factory/attachments";
 
 export const assetUrl = (cid:string,i:LibraryImage) => "/api/factory/video-images/"+encodeURIComponent(cid)+"/"+encodeURIComponent(i.commissionId)+"/file/"+encodeURIComponent(i.id);
 const safe = (s:string) => s.replace(/[^a-zA-Z0-9_.-]+/g,"-").replace(/^\.+/,"").slice(0,100)||"asset";
@@ -20,19 +20,19 @@ export function zipBytes(files:FileEntry[]):Blob {
  return new Blob([...local,...central,end],{type:"application/zip"});
 }
 /** The files and texts of a download, before zipping. Ordered downloads (for a video tool) follow the attachment rules of CHG-0149. */
-export function prepareDownload(images:LibraryImage[],extras:{name:string;text:string}[],ordered:boolean){
+export function prepareDownload(images:LibraryImage[],extras:{name:string;text:string}[],ordered:boolean,target?:AliasTarget|""){
  if(ordered&&images.length>MAX_ATTACHMENTS)throw Error(`The video tools accept at most ${MAX_ATTACHMENTS} attachments. Select ${MAX_ATTACHMENTS} or fewer.`);
- const filenames=images.map((i,index)=>"assets/"+(ordered?attachmentFilename(index+1,i.mime):safe(i.category||"Uncategorised")+"/"+assetFilename(i)));
+ const filenames=images.map((i,index)=>"assets/"+(ordered?attachmentFilename(index+1,i.mime,target):safe(i.category||"Uncategorised")+"/"+assetFilename(i)));
  if(!ordered)return {filenames,manifest:images.map((i,n)=>"@"+i.name+" => "+filenames[n]+" | "+(i.description||"")).join("\n"),texts:extras};
  // Every asset reference in the prompts becomes its @ImageN alias, matching the renamed files.
  const unresolved=new Set<string>();
- const texts=extras.map(x=>{const r=withAliases(x.text,images);r.unresolved.forEach(u=>unresolved.add(u));return {name:x.name,text:r.text};});
- const manifest=uploadOrder(images)+(unresolved.size?`\n\nCHECK: these references in the prompt are not among the selected assets: ${[...unresolved].map(u=>"@"+u).join(", ")}. Select the asset and download again, or edit the prompt.`:"");
+ const texts=extras.map(x=>{const r=withAliases(x.text,images,target);r.unresolved.forEach(u=>unresolved.add(u));return {name:x.name,text:r.text};});
+ const manifest=uploadOrder(images,target)+(unresolved.size?`\n\nCHECK: these references in the prompt are not among the selected assets: ${[...unresolved].map(u=>"@"+u).join(", ")}. Select the asset and download again, or edit the prompt.`:"");
  return {filenames,manifest,texts};
 }
-export async function downloadAssets(cid:string,images:LibraryImage[],name:string,extras:{name:string;text:string}[]=[],ordered=false) {
+export async function downloadAssets(cid:string,images:LibraryImage[],name:string,extras:{name:string;text:string}[]=[],ordered=false,target?:AliasTarget|"") {
  const total=images.reduce((n,i)=>n+i.bytes,0);if(total>150*1024*1024)throw Error("Select a smaller batch (maximum 150 MB per ZIP).");
- const plan=prepareDownload(images,extras,ordered);
+ const plan=prepareDownload(images,extras,ordered,target);
  const files:FileEntry[]=[];
  for(const [index,i] of images.entries()){
   const r=await fetch(assetUrl(cid,i),{cache:"no-store"});if(!r.ok)throw Error("Unable to download "+i.name);
