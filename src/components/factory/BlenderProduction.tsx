@@ -4,6 +4,7 @@ import type { VideoPlan, VideoTarget } from "@/lib/factory/model";
 import type { BlenderSettings } from "@/lib/factory/blender-prompt";
 import { CHECKPOINT, FINALISE, requiredOutputs } from "@/lib/factory/blender-prompt";
 import { blenderCapabilities, blenderInputs, missingPackage, shotChanges, type BlenderHandoff, type BlenderReturn } from "@/lib/factory/blender-handoff";
+import type { projectBlenderAssets } from "@/lib/factory/blender-production";
 import { pipelineClipLength } from "@/lib/factory/video-segments";
 import { downloadText } from "./asset-downloads";
 import type { LibraryImage } from "./ImageLibrary";
@@ -12,6 +13,11 @@ type Save = (action: string, data: Record<string, unknown>) => Promise<boolean>;
 export const blenderFileUrl = (cid: string, plan: VideoPlan, h: BlenderHandoff, r: BlenderReturn, id: string) =>
   `/api/factory/video/${cid}/${plan.commissionId}/${plan.generation}/blender-file?` +
   new URLSearchParams({handoff: h.id, revision: String(r.manifest.returnedRevision), asset: id});
+
+function endingFrameUrl(cid: string, plan: VideoPlan, handoff: BlenderHandoff, query: Record<string, string>) {
+  return `/api/factory/video/${cid}/${plan.commissionId}/${plan.generation}/blender-ending-frame?` +
+    new URLSearchParams({handoff: handoff.id, ...query});
+}
 
 export function blenderBlocked(plan: VideoPlan | null | undefined, clip: number) {
   const b = plan?.blender;
@@ -22,16 +28,22 @@ function currentReturn(plan: VideoPlan | null | undefined, clip: number) {
   if (!plan?.blender?.enabled) return;
   const h = plan.blender.history.find(item => item.id === plan.blender?.active[String(clip)] && item.status === "approved");
   const r = h?.returns.find(item => item.manifest.returnedRevision === h.approvedRevision);
-  return h && r ? {plan, h, r} : undefined;
+  const dependency = h?.source.precedingApproval;
+  const prior = dependency && plan.blender.history.find(item => item.id === dependency.handoffId &&
+    item.id === plan.blender?.active[String(item.clip)]);
+  const ending = prior && dependency?.endingFrameId === prior.approvedVideoReviewId ?
+    prior.videoReviews?.find(review => review.id === dependency?.endingFrameId) : undefined;
+  return h && r ? {plan, h, r, prior, ending} : undefined;
 }
 
 export function spatialReferenceReport(plan: VideoPlan | null | undefined, clip: number, target: VideoTarget | "", selected: number) {
   const approval = currentReturn(plan, clip);
   if (!target || !approval) return "";
-  const {images, omitted} = blenderInputs(target, approval.r, selected);
+  const {images, omitted} = blenderInputs(target, approval.r, selected, approval.ending);
   const included = images.map(o => `${o.filename} as ${o.attachment}`).join(", ");
   const excluded = omitted.map(o => o.filename).join(", ");
   return [
+    approval.ending && !images.some(image => image.assetId === approval.ending?.id) ? "Remove one project image to make room for the required accepted ending frame." : "",
     included ? `Blender spatial images for ${target}: ${included}.` : "No Blender stills fit the remaining attachment slots.",
     excluded ? `Files omitted by the attachment limit or model input support: ${excluded}. They remain in the approved handoff.` : "",
   ].filter(Boolean).join(" ");
@@ -40,8 +52,11 @@ export function spatialReferenceReport(plan: VideoPlan | null | undefined, clip:
 export function approvedFrames(cid: string, plan: VideoPlan | null | undefined, clip: number, target: VideoTarget | "", selected: number): LibraryImage[] {
   const approval = currentReturn(plan, clip);
   if (!approval || !target) return [];
-  const {plan: approvedPlan, h, r} = approval;
-  return blenderInputs(target, r, selected).images.map(o => {
+  const {plan: approvedPlan, h, r, ending, prior} = approval;
+  return blenderInputs(target, r, selected, ending).images.map(o => {
+    if (ending && prior && o.assetId === ending.id) return {id: ending.id, name: o.filename, description: "Approved ending frame from the preceding generated clip",
+      commissionId: approvedPlan.commissionId, bytes: ending.bytes, uploadedAt: ending.reviewedAt, uploadedBy: ending.reviewedBy, mime: ending.mime,
+      downloadUrl: endingFrameUrl(cid, approvedPlan, prior, {review: ending.id})};
     const ext = o.filename.split(".").at(-1)?.toLowerCase();
     return {id: o.assetId, name: o.filename, description: `Blender ${o.role} frame · spatial guidance`,
       commissionId: approvedPlan.commissionId, bytes: r.files[o.assetId].bytes, uploadedAt: h.createdAt, uploadedBy: "",
@@ -76,6 +91,8 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
   const h = b?.history.find(item => item.id === b.active[String(clip)]);
   const [settings, setSettings] = useState<BlenderSettings>({mode: "animated", fps: 24, handles: 0, overlap: 0, camera: "", continuity: "", depth: false, mask: false});
   const [message, setMessage] = useState("");
+  const [reuseList, setReuseList] = useState<ReturnType<typeof projectBlenderAssets>>();
+  const [reuse, setReuse] = useState<string[]>([]);
   const [working, setWorking] = useState(false);
   const locked = working || disabled;
   const pending = b?.history.filter(item => b.active[String(item.clip)] === item.id && ["exported", "in-progress", "checkpoint", "received"].includes(item.status)) ?? [];
@@ -88,6 +105,16 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
     if (h.status === "generated" && !(await save("blender-export", {id: h.id}))) return;
     if (method === "copy") await copy(h.prompt);
     else downloadText(`blender-${h.clip}-${h.id}.md`, h.prompt);
+  }
+  async function browseReuse() {
+    setWorking(true);
+    try {
+      const result = await fetch(`/api/factory/video/${cid}/${plan.commissionId}/${plan.generation}/blender-assets`, {cache: "no-store"});
+      const data = await result.json();
+      if (!result.ok) throw Error(data.error || "Cannot load reusable Blender assets");
+      setReuseList(data.assets);
+    } catch (error) {setMessage((error as Error).message);}
+    finally {setWorking(false);}
   }
   async function importManifest(file?: File) {
     if (!h || !file) return;
@@ -111,6 +138,26 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
   const action = (name: string, extra?: Record<string, unknown>) => void save(name, {id: h?.id, ...extra});
   const r = h?.returns.at(-1);
   const [notes, setNotes] = useState("");
+  const [assessment, setAssessment] = useState("");
+  const [endingFile, setEndingFile] = useState<File>();
+  const technical = clip ? p?.technicalClips?.[String(clip)] : p?.technical;
+  const videoReview = h?.videoReviews?.find(item => item.id === h.approvedVideoReviewId && item.technicalRevision === technical?.revision);
+  async function approveEnding() {
+    if (!h || !technical?.accepted || !endingFile) return;
+    setWorking(true);
+    setMessage("");
+    try {
+      const result = await fetch(endingFrameUrl(cid, plan, h, {technicalRevision: technical.revision}),
+        {method: "POST", body: endingFile, headers: {"x-port67-continuity": encodeURIComponent(assessment)}});
+      const data = await result.json();
+      if (!result.ok) throw Error(data.error || "Ending frame approval failed");
+      update?.(data.plan);
+      setEndingFile(undefined);
+      setAssessment("");
+    } catch (error) {setMessage((error as Error).message);}
+    finally {setWorking(false);}
+  }
+
   const [reviewed, setReviewed] = useState("");
   const reviewKey = r ? h?.id + ":" + r.manifest.returnedRevision : "";
   return <section className="f-panel w-stack" aria-label="Blender spatial control">
@@ -126,7 +173,7 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
       </div>
     </div>}
     {b?.enabled && <>
-      {count > 0 && <label className="f-field">Blender clip<select value={clip} disabled={locked} onChange={e => {setChosen(Number(e.target.value)); setNotes("");}}>
+      {count > 0 && <label className="f-field">Blender clip<select value={clip} disabled={locked} onChange={e => {setChosen(Number(e.target.value)); setNotes(""); setEndingFile(undefined); setAssessment("");}}>
         {Array.from({length: count}, (_, n) => <option key={n} value={n + 1}>Clip {n + 1} · {n * length}–{(n + 1) * length}s</option>)}
       </select></label>}
       <p>{length || p?.duration} seconds · {p?.aspectRatio}</p>
@@ -138,10 +185,20 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
       <label className="f-field">Incoming overlap seconds<input type="number" step="any" min={0} max={5} value={settings.overlap} disabled={locked} onChange={e => setSettings({...settings, overlap: Number(e.target.value)})}/></label>
       <label className="f-field">Camera preferences<textarea value={settings.camera} disabled={locked} maxLength={1000} onChange={e => setSettings({...settings, camera: e.target.value})}/></label>
       <label className="f-field">Continuity and scene reuse<textarea value={settings.continuity} disabled={locked} maxLength={1000} onChange={e => setSettings({...settings, continuity: e.target.value})}/></label>
+      {clip > 1 && <label><input type="checkbox" checked={!!settings.requireGeneratedEnding} disabled={locked} onChange={e => setSettings({...settings, requireGeneratedEnding: e.target.checked})}/> Require the preceding generated clip’s accepted ending frame</label>}
       {clip > 1 && <label><input type="checkbox" checked={!!settings.requirePrevious} disabled={locked} onChange={e => setSettings({...settings, requirePrevious: e.target.checked})}/> Require the preceding clip’s approved Blender closing state</label>}
       <label><input type="checkbox" checked={settings.depth} disabled={locked} onChange={e => setSettings({...settings, depth: e.target.checked})}/> Export depth pass</label>
       <label><input type="checkbox" checked={settings.mask} disabled={locked} onChange={e => setSettings({...settings, mask: e.target.checked})}/> Export object mask</label>
-      <button type="button" className="f-button" disabled={locked || !p?.beats?.accepted} onClick={() => void save("blender-generate", {clip, settings: {...settings, requirePrevious: clip > 1 && settings.requirePrevious === true}})}>{h ? "Generate new Claude prompt revision" : "Generate Claude prompt"}</button>
+      <button type="button" className="f-button secondary" disabled={locked} onClick={() => void browseReuse()}>Browse reusable Blender assets</button>
+      {reuseList && (reuseList.length ? <fieldset className="w-stack"><legend>Include approved reusable assets</legend>{reuseList.map(asset => {
+        const key = asset.handoffId + ":" + asset.assetId;
+        const query = new URLSearchParams({handoff: asset.handoffId, revision: String(asset.returnedRevision), asset: asset.outputAssetId});
+        const url = `/api/factory/video/${cid}/${asset.projectId}/${asset.generation}/blender-file?${query}`;
+        return <div key={key}><label><input type="checkbox" checked={reuse.includes(key)} disabled={locked} onChange={e =>
+          setReuse(list => e.target.checked ? [...list, key] : list.filter(id => id !== key))}/> {asset.name} · {asset.kind} · {asset.purpose}</label>{" "}
+          <a href={url}>Download {asset.filename}</a></div>;
+      })}</fieldset> : <p>No approved reusable Blender assets are available for this project.</p>)}
+      <button type="button" className="f-button" disabled={locked || !p?.beats?.accepted} onClick={() => void save("blender-generate", {clip, reuse, settings: {...settings, requirePrevious: clip > 1 && settings.requirePrevious === true, requireGeneratedEnding: clip > 1 && settings.requireGeneratedEnding === true}})}>{h ? "Generate new Claude prompt revision" : "Generate Claude prompt"}</button>
       {h && h.status !== "abandoned" && <>
         <p>Handoff status: {h.status}</p>
         <PromptPreview prompt={h.prompt}/>
@@ -176,6 +233,15 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
             <label><input type="checkbox" checked={reviewed === reviewKey} onChange={e => setReviewed(e.target.checked ? reviewKey : "")}/> I reviewed the continuity impact on adjoining shots</label>
             <button type="button" className="f-button" disabled={locked || reviewed !== reviewKey || !!missingPackage(h, r).length} onClick={() => action("blender-approve", {revision: r.manifest.returnedRevision, continuityReviewed: true})}>Approve reconciliation</button>
           </>}
+          {h.status === "approved" && !!r.manifest.assets?.length && <label><input type="checkbox" checked={!!h.reuseWithinCustomer}
+            disabled={locked} onChange={e => action("blender-share-assets", {enabled: e.target.checked})}/> Allow these assets in other projects for this customer</label>}
+          {technical?.accepted && technical.blenderHandoffId === h.id && <details>
+            <summary>Review generated clip continuity</summary>
+            {videoReview && <p className="f-callout">Generated clip ending approved. <a href={endingFrameUrl(cid, plan, h, {review: videoReview.id})}>Download accepted ending frame</a></p>}
+            <label className="f-field">Ending state assessment<textarea maxLength={2000} value={assessment} disabled={locked} onChange={e => setAssessment(e.target.value)} placeholder="Camera, subjects, motion, lighting, objects and environment at the ending frame"/></label>
+            <label className="f-field">Actual generated ending frame<input key={videoReview?.id ?? "pending"} type="file" accept="image/png,image/jpeg,image/webp" disabled={locked} onChange={e => setEndingFile(e.target.files?.[0])}/></label>
+            <button type="button" className="f-button" disabled={locked || !assessment.trim() || !endingFile} onClick={() => void approveEnding()}>Approve generated ending frame</button>
+          </details>}
           {h.status === "approved" && <details><summary>Video model support</summary>
             {Object.entries(blenderCapabilities).map(([name, capability]) => <p key={name}>{name}: text and ordered images · {capability.seconds} · {capability.ratios}. Attachment limits apply.</p>)}
             <p>Ordered stills provide spatial guidance. Dedicated endpoints, blockout video, extension, depth and masks are unavailable in the current export adapters.</p>
@@ -188,6 +254,7 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
       <summary>{item.createdAt} · {item.clip ? `Clip ${item.clip}` : "Full plan"} · {item.status}</summary>
       <details><summary>View original prompt</summary><pre className="whitespace-pre-wrap">{item.prompt}</pre></details>
       {item.status !== "generated" && <button type="button" className="f-button secondary" onClick={() => downloadText(`blender-${item.id}.md`, item.prompt)}>Download original prompt</button>}
+      {item.videoReviews?.map(review => <p key={review.id}><a href={endingFrameUrl(cid, plan, item, {review: review.id})}>Download generated ending frame reviewed {review.reviewedAt}</a></p>)}
       {item.returns.map(version => <div key={version.manifest.returnedRevision}><button type="button" className="f-button secondary" onClick={() => downloadText(`return-${version.manifest.returnedRevision}.json`, JSON.stringify(version.manifest, null, 2))}>Download return revision {version.manifest.returnedRevision}</button>
         {version.manifest.outputs.filter(o => Object.hasOwn(version.files, o.assetId)).map(o => <p key={o.assetId}><a href={blenderFileUrl(cid, plan, item, version, o.assetId)}>{o.filename}</a></p>)}</div>)}
     </details>)}</details>}

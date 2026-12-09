@@ -10,6 +10,7 @@ export type TimedBeat = {
 };
 export type ShotSpec = Record<typeof SHOT_FIELDS[number], string>;
 export const OUTPUTS = ["blend", "build", "blockout", "first", "last", "intermediate", "depth", "mask"] as const;
+export const REUSABLE_KINDS = ["character", "environment", "product", "object", "material", "camera-rig", "lighting-rig", "animation-path", "technical-visualisation", "style", "scene-template"] as const;
 export type OutputRole = typeof OUTPUTS[number];
 export type BlenderSettings = {
   mode: "frames" | "animated" | "advanced";
@@ -19,6 +20,7 @@ export type BlenderSettings = {
   camera: string;
   continuity: string;
   requirePrevious?: boolean;
+  requireGeneratedEnding?: boolean;
   depth: boolean;
   mask: boolean;
 };
@@ -26,7 +28,8 @@ export type BlenderSource = {
   projectId: string; sceneId: string; shotId: string; sourceRevision: string;
   duration: number; projectDuration: number; aspectRatio: string;
   current: unknown; previous: unknown; next: unknown; context: unknown;
-  precedingApproval?: {handoffId: string; returnedRevision: number};
+  appearanceAssetIds?: string[];
+  precedingApproval?: {handoffId: string; returnedRevision: number; endingFrameId?: string};
 };
 
 export function frameRange(seconds: number, fps: number) {
@@ -63,11 +66,15 @@ export function claudeBlenderPrompt(source: BlenderSource, settings: BlenderSett
   const timing = timeline(source, settings);
   const [ratioWidth, ratioHeight] = source.aspectRatio.split(":").map(Number);
   const resolution = [Math.round(1080 * ratioWidth / ratioHeight), 1080];
+  const extension: Record<OutputRole, string> = {blend: "blend", build: "py", blockout: "mp4", first: "png", last: "png",
+    intermediate: "png", depth: "png", mask: "png"};
   const manifest = {schemaVersion: 1, projectId: identity.projectId, sceneId: identity.sceneId, shotId: identity.shotId,
     handoffId, sourceRevision: identity.sourceRevision, returnedRevision: 1, templateVersion: BLENDER_TEMPLATE,
     createdAt: "ISO-8601 UTC", blenderVersion: "actual version", targetDuration: timing.target,
     renderedDuration: timing.rendered, fps: settings.fps, resolution, aspectRatio: identity.aspectRatio,
-    outputs: [{role: "first", filename: "first.png", assetId: "stable-first-frame-id"}],
+    outputs: requiredOutputs(settings).map(role => ({role, filename: role + "." + extension[role], assetId: role + "-id"})),
+    assets: [{assetId: "stable-rig-id", kind: "camera-rig", purpose: "spatial", name: "Dolly rig",
+      outputAssetId: "blend-id", appearanceAssetId: "", detail: "Collection or object names in the editable scene"}],
     shot, beats: [{startSeconds: 0, endSeconds: timing.target, startFrame: timing.visibleStartFrame, endFrame: timing.visibleEndFrame,
       subjectAction: "timed subject motion", cameraAction: "timed camera move", objectAction: "timed object action",
       composition: "frame composition", endState: "state at the boundary", nextBeat: "next beat relationship"}],
@@ -114,7 +121,7 @@ When the user indicates satisfaction or completion, remind them to type ${FINALI
 
 ## J. Return package and manifest
 Provide editable Blender project, reproduction script, complete revised prompt, structured ShotSpec, changes, blockout video when selected, first and last frames, useful intermediate frames, camera parameters and keyframes, subject/object transforms and animation, continuity state, selected depth/mask passes, dependency inventory, manifest, reproduction steps, known limitations and reusable lessons. Put structured field summaries in the manifest's shot object; include detailed animation curves in the editable scene or reproduction script. Include changed timing and preserve total approved duration.
-Return one UTF-8 JSON manifest using schema version 1. Fields shown below are required except individual output roles depend on mode. Use only safe, flat filenames. Required output roles for these settings: ${requiredOutputs(settings).join(", ")}. Other optional roles: ${OUTPUTS.join(", ")}. Use distinct asset IDs and filenames. Keep the manifest under 62 KB, revisedPrompt under 24,000 characters, changeLog under 6,000 characters, each shot field under 1,400 characters, and each continuity, learning, limitation or resume field under 2,000 characters. Use PNG/JPEG/WebP for frames, PNG for passes, MP4 for blockout, .blend for the project and .py for the reproduction script. Use matching verified resolution, increasing returnedRevision on subsequent imports, and continuity status "review" or "matched". Only list outputs actually created. Mark unresolved dependencies with status "missing". State exactly what could be inspected and provide manual recovery steps for unavailable files. A manifest and partial files can be imported for recovery.
+Return one UTF-8 JSON manifest using schema version 1. Fields shown below are required except individual output roles depend on mode. Use only safe, flat filenames. Required output roles for these settings: ${requiredOutputs(settings).join(", ")}. Other optional roles: ${OUTPUTS.join(", ")}. Use distinct output IDs and filenames. The optional assets list registers reusable items by stable ID, kind, purpose ("spatial", "appearance", "generated", "source"), name, detail and the outputAssetId of the actual file that contains the asset. Allowed kinds: ${REUSABLE_KINDS.join(", ")}. Use appearanceAssetId to link a proxy to an existing approved project image ID, or leave it empty. Keep the manifest under 62 KB, revisedPrompt under 24,000 characters, changeLog under 6,000 characters, each shot field under 1,400 characters, and each continuity, learning, limitation or resume field under 2,000 characters. Use PNG/JPEG/WebP for frames, PNG for passes, MP4 for blockout, .blend for the project and .py for the reproduction script. Use matching verified resolution, increasing returnedRevision on subsequent imports, and continuity status "review" or "matched". Only list outputs actually created. Mark unresolved dependencies with status "missing". State exactly what could be inspected and provide manual recovery steps for unavailable files. A manifest and partial files can be imported for recovery.
 \`\`\`json
 ${exportJson(manifest)}
 \`\`\`

@@ -82,12 +82,12 @@ async function main() {
   for (const patch of [{projectId: "another-project"}, {sceneId: "another-scene"}, {sourceRevision: "wrong"}, {fps: 30}, {resolution: [1080, 1920]}, {beats: []}, {outputs: [{role: "first", filename: "../first.png", assetId: "first"}]}]) {
     assert.equal((await blend("receive", {id: hid, manifest: {...manifest, ...patch}})).status, 400);
   }
-  assert.equal((await blend("receive", {id: hid, manifest: {...manifest, outputs: []}})).status, 200);
+  assert.equal((await blend("receive", {id: hid, manifest: {...manifest, outputs: [], assets: []}})).status, 200);
   assert.equal((await blend("approve", {id: hid, revision: 1, continuityReviewed: true})).status, 400);
   const corrected = {...manifest, returnedRevision: 2};
   assert.equal((await blend("receive", {id: hid, manifest: corrected})).status, 200);
-  async function file(role: string, bytes?: Buffer, route = `${base}/gen_y/blender-file`) {
-    const url = "http://localhost:3000/api/factory/" + route + "?" + new URLSearchParams({handoff: hid, revision: "2", asset: role});
+  async function file(role: string, bytes?: Buffer, route = `${base}/gen_y/blender-file`, handoffId = hid, revision = 2) {
+    const url = "http://localhost:3000/api/factory/" + route + "?" + new URLSearchParams({handoff: handoffId, revision: String(revision), asset: role});
     return handleFactory(new Request(url, {method: bytes ? "POST" : "GET", headers: {origin: "http://localhost:3000", cookie}, body: bytes ? new Uint8Array(bytes) : undefined}), route.split("/"));
   }
   assert.equal((await file("first", Buffer.from("Not a PNG"))).status, 400);
@@ -105,18 +105,58 @@ async function main() {
   assert.deepEqual(blenderInputs("happywan", returned, 49).images.map(o => o.attachment), ["@image50"]);
   assert.equal((await blend("approve", {id: hid, revision: 2})).status, 400);
   assert.equal((await blend("approve", {id: hid, revision: 2, continuityReviewed: true})).status, 200);
+  const ownAssets = await (await get(`${base}/gen_y/blender-assets`)).json();
+  assert.equal(ownAssets.assets[0].assetId, "optical-track-rig");
+  const sibling = (await (await post(`commissions/${cid}`, {name: "Another optical product"})).json()).commission.id;
+  await post(`commissions/${cid}/${sibling}`, {action: "audience-save", generation: "gen_y", answers: {who: "Instrumentation buyers"}});
+  await post(`commissions/${cid}/${sibling}`, {action: "direction", generations: ["gen_y"]});
+  const siblingAssets = async () => (await (await get(`video/${cid}/${sibling}/gen_y/blender-assets`)).json()).assets;
+  assert.deepEqual(await siblingAssets(), []);
+  assert.equal((await blend("share-assets", {id: hid, enabled: true})).status, 200);
+  assert.equal((await siblingAssets())[0].assetId, "optical-track-rig");
   override = {text: "SEGMENT 01 [0-10s]\nOPENING: Sensor\nCLOSING: Datum\nTRANSITION: Continue\nUse @Image1 and @Image2 for spatial guidance."};
-  await saveStage("technical", "pipeline-generate", {clipIndex: 1, videoTarget: "magi-2"});
+  pipeline = await saveStage("technical", "pipeline-generate", {clipIndex: 1, videoTarget: "magi-2"});
   assert.match(seen.at(-1)!.input, /50mm/);
   assert.match(seen.at(-1)!.input, /spatialReferences/);
-  const next = await blend("generate", {clip: 2, settings: {...blenderSettings, overlap: 1, requirePrevious: true}});
+  const draft = pipeline.technicalClips["1"];
+  pipeline = await saveStage("technical", "pipeline-accept", {clipIndex: 1, videoTarget: "magi-2", revision: draft.revision, text: draft.text});
+  const endingParams = new URLSearchParams({handoff: hid, technicalRevision: pipeline.technicalClips["1"].revision});
+  const endingPath = `${base}/gen_y/blender-ending-frame`;
+  const uploadEnding = async () => handleFactory(new Request(`http://localhost:3000/api/factory/${endingPath}?${endingParams}`, {
+    method: "POST", headers: {origin: "http://localhost:3000", cookie, "x-port67-continuity": encodeURIComponent("Actual sensor at datum, dolly travelling right")},
+    body: new Uint8Array(blenderBytes.last),
+  }), endingPath.split("/"));
+  assert.equal((await blend("generate", {clip: 2, settings: {...blenderSettings, requireGeneratedEnding: true}})).status, 400);
+  const endingResponse = await uploadEnding();
+  assert.equal(endingResponse.status, 201);
+  const endingReview = (await endingResponse.json()).plan.blender.history[0].videoReviews[0];
+  const next = await blend("generate", {clip: 2, reuse: [hid + ":optical-track-rig"], settings: {...blenderSettings, overlap: 1, requirePrevious: true, requireGeneratedEnding: true}});
   assert.equal(next.status, 200);
   const adjacent = (await next.json()).plan.blender.history[1];
   assert.match(adjacent.prompt, /Actuator on datum and dolly moving right/);
+  assert.match(adjacent.prompt, /Optical tracking rig/);
+  assert.match(adjacent.prompt, /Actual sensor at datum/);
+  assert.equal(adjacent.source.precedingApproval.endingFrameId, endingReview.id);
   assert.equal((await blend("export", {id: adjacent.id})).status, 200);
-  await saveStage("beats", "pipeline-accept", {revision: pipeline.beats.revision, text: connectedBeats.replace("calibration mark", "calibration light")});
   assert.equal((await blend("receive", {id: adjacent.id, manifest: blenderReturn(adjacent)})).status, 200);
-  const stale = await blend("approve", {id: adjacent.id, revision: 1, continuityReviewed: true});
+  for (const [role, bytes] of Object.entries(blenderBytes)) {
+    assert.equal((await file(role, bytes, undefined, adjacent.id, 1)).status, 201, role);
+  }
+  assert.equal((await blend("approve", {id: adjacent.id, revision: 1, continuityReviewed: true})).status, 200);
+  override = {text: "SEGMENT 02 [10-20s]\nOPENING: Match @Image1\nCLOSING: Calibration light\nTRANSITION: Cut"};
+  await saveStage("technical", "pipeline-generate", {clipIndex: 2, videoTarget: "magi-2"});
+  assert.match(seen.at(-1)!.input, /accepted-ending\.png/);
+  assert.equal((await uploadEnding()).status, 201);
+  assert.equal((await pipe("technical", "pipeline-generate", {clipIndex: 2, videoTarget: "magi-2"})).status, 400);
+  snapshot = (await (await get(`${base}/gen_y`)).json()).plan;
+  assert.equal(snapshot.pipeline.technicalClips["2"], undefined, "a replaced approved ending invalidates dependent technical output");
+  const staleExport = await blend("generate", {clip: 2, settings: blenderSettings});
+  assert.equal(staleExport.status, 200);
+  const staleHandoff = (await staleExport.json()).plan.blender.history.at(-1);
+  assert.equal((await blend("export", {id: staleHandoff.id})).status, 200);
+  await saveStage("beats", "pipeline-accept", {revision: pipeline.beats.revision, text: connectedBeats.replace("calibration mark", "calibration light")});
+  assert.equal((await blend("receive", {id: staleHandoff.id, manifest: blenderReturn(staleHandoff)})).status, 200);
+  const stale = await blend("approve", {id: staleHandoff.id, revision: 1, continuityReviewed: true});
   assert.match((await stale.json()).error, /Upstream creative work changed/);
   assert.equal((await blend("toggle", {enabled: false})).status, 200);
   override = {text: "SEGMENT 01 [0-10s]\nOPENING: Sensor\nCLOSING: Datum\nTRANSITION: Continue"};

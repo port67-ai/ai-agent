@@ -1,14 +1,23 @@
 import { alias, maxAttachments } from "./attachments";
 import type { VideoTarget } from "./model";
-import { BLENDER_TEMPLATE, OUTPUTS, SHOT_FIELDS, requiredOutputs, timeline, type BlenderSettings, type BlenderSource, type OutputRole, type ShotSpec, type TimedBeat } from "./blender-prompt";
+import { BLENDER_TEMPLATE, OUTPUTS, REUSABLE_KINDS, SHOT_FIELDS, requiredOutputs, timeline, type BlenderSettings, type BlenderSource, type OutputRole, type ShotSpec, type TimedBeat } from "./blender-prompt";
 
 type Output = {role: OutputRole; filename: string; assetId: string};
+export type BlenderReusableAsset = {
+  assetId: string; kind: typeof REUSABLE_KINDS[number]; purpose: "spatial" | "appearance" | "generated" | "source";
+  name: string; detail: string; outputAssetId: string; appearanceAssetId: string;
+};
+export type BlenderVideoContinuity = {
+  id: string; technicalRevision: string; mime: "image/png" | "image/jpeg" | "image/webp";
+  bytes: number; reviewedAt: string; reviewedBy: string; assessment: string;
+};
 type Continuity = {status: "review" | "matched"; opening: string; closing: string; next: string};
 export type Manifest = {
   schemaVersion: 1; handoffId: string; projectId: string; sceneId: string; shotId: string; sourceRevision: string;
   returnedRevision: number; templateVersion: string; createdAt: string; blenderVersion: string;
   targetDuration: number; renderedDuration: number; fps: number; resolution: number[]; aspectRatio: string;
   shot: ShotSpec; beats: TimedBeat[]; revisedPrompt: string; changeLog: string; outputs: Output[];
+  assets?: BlenderReusableAsset[];
   dependencies: {assetId: string; detail: string; status: "available" | "missing"}[];
   continuity: Continuity; limitations: string; learnings: string; resume: string;
 };
@@ -20,6 +29,9 @@ export type BlenderHandoff = {
   checkpoint?: string;
   returns: BlenderReturn[];
   approvedRevision?: number;
+  reuseWithinCustomer?: boolean;
+  videoReviews?: BlenderVideoContinuity[];
+  approvedVideoReviewId?: string;
 };
 export type BlenderProduction = {enabled: boolean; active: Record<string, string>; history: BlenderHandoff[]};
 
@@ -44,7 +56,7 @@ function list(v: unknown, limit: number, label: string): unknown[] {
 
 export function blenderSettings(input: unknown, duration: number): BlenderSettings {
   const d = record(input);
-  const {mode, fps, depth, mask, requirePrevious} = d;
+  const {mode, fps, depth, mask, requirePrevious, requireGeneratedEnding} = d;
   if (mode !== "frames" && mode !== "animated" && mode !== "advanced") throw Error("Choose a Blender mode");
   if (typeof fps !== "number" || ![24, 25, 30, 48, 50, 60].includes(fps)) throw Error("Choose a supported preview frame rate");
   if (typeof depth !== "boolean" || typeof mask !== "boolean") throw Error("Select the optional pass settings");
@@ -53,7 +65,8 @@ export function blenderSettings(input: unknown, duration: number): BlenderSettin
     return value;
   };
   if (requirePrevious !== undefined && typeof requirePrevious !== "boolean") throw Error("Invalid preceding clip requirement");
-  return {mode, fps, depth, mask, requirePrevious: requirePrevious === true, handles: seconds(d.handles, "handles", 5),
+  if (requireGeneratedEnding !== undefined && typeof requireGeneratedEnding !== "boolean") throw Error("Invalid generated frame requirement");
+  return {mode, fps, depth, mask, requireGeneratedEnding: requireGeneratedEnding === true, requirePrevious: requirePrevious === true, handles: seconds(d.handles, "handles", 5),
     overlap: seconds(d.overlap, "overlap", Math.min(5, duration - 1)), camera: str(d.camera, 1000, "camera preferences", true),
     continuity: str(d.continuity, 1000, "continuity preferences", true)};
 }
@@ -86,6 +99,20 @@ export function readManifest(input: unknown, h: BlenderHandoff): Manifest {
     return {role, filename: name, assetId: id};
   });
   if (new Set(outputs.map(o => o.filename.toLowerCase())).size !== outputs.length || new Set(outputs.map(o => o.assetId)).size !== outputs.length) throw Error("Asset IDs and filenames must be unique");
+  const assets = d.assets === undefined ? [] : list(d.assets, 24, "reusable assets").map(value => {
+    const a = record(value);
+    const kind = REUSABLE_KINDS.find(candidate => candidate === a.kind);
+    const purpose = a.purpose;
+    const assetId = str(a.assetId, 96, "reusable asset identifier");
+    const outputAssetId = str(a.outputAssetId, 96, "reusable output identifier");
+    const appearanceAssetId = str(a.appearanceAssetId, 96, "appearance identifier", true);
+    if (!safeId.test(assetId) || !kind || (purpose !== "spatial" && purpose !== "appearance" && purpose !== "generated" && purpose !== "source")) throw Error("Invalid reusable asset classification");
+    if (!outputs.some(o => o.assetId === outputAssetId)) throw Error("Reusable assets need an output listed in this manifest");
+    if (appearanceAssetId && !h.source.appearanceAssetIds?.includes(appearanceAssetId)) throw Error("Appearance links must refer to an image from the exported project");
+    return {assetId, kind, purpose: purpose as BlenderReusableAsset["purpose"], outputAssetId, appearanceAssetId,
+      name: str(a.name, 120, "asset name"), detail: str(a.detail, 800, "asset detail")};
+  });
+  if (new Set(assets.map(a => a.assetId)).size !== assets.length) throw Error("Reusable asset IDs must be unique");
   const dependencies = list(d.dependencies, 24, "dependencies").map(value => {
     const o = record(value);
     const id = str(o.assetId, 96, "dependency identifier");
@@ -116,7 +143,7 @@ export function readManifest(input: unknown, h: BlenderHandoff): Manifest {
   const sheet = record(d.shot);
   const shot = Object.fromEntries(SHOT_FIELDS.map(field => [field, str(sheet[field], 1400, field)])) as ShotSpec;
   return {...expected, returnedRevision: rev, createdAt, resolution, blenderVersion: str(d.blenderVersion, 80, "Blender version"),
-    shot, beats, outputs, dependencies, revisedPrompt: str(d.revisedPrompt, 24000, "revised prompt"), changeLog: str(d.changeLog, 6000, "change log"),
+    shot, beats, outputs, assets, dependencies, revisedPrompt: str(d.revisedPrompt, 24000, "revised prompt"), changeLog: str(d.changeLog, 6000, "change log"),
     continuity: {status, opening: str(c.opening, 2000, "opening state"), closing: str(c.closing, 2000, "closing state"), next: str(c.next, 2000, "next shot impact")},
     limitations: str(d.limitations, 2000, "limitations", true), learnings: str(d.learnings, 2000, "learnings", true),
     resume: str(d.resume, 2000, "resume instructions")};
@@ -144,9 +171,10 @@ export const blenderCapabilities = {
   happywan: {text: true, image: true, multipleImages: true, seconds: "2–40 in Port67.ai", ratios: "16:9, 9:16, 1:1"},
 } as const;
 
-export function blenderInputs(target: VideoTarget, approved: BlenderReturn, selected: number) {
+export function blenderInputs(target: VideoTarget, approved: BlenderReturn, selected: number, ending?: BlenderVideoContinuity) {
   const imageRoles = ["first", "last", "intermediate"];
-  const files = approved.manifest.outputs.filter(o => imageRoles.includes(o.role));
+  const stills = approved.manifest.outputs.filter(o => imageRoles.includes(o.role));
+  const files: Output[] = ending ? [{role: "first", filename: "accepted-ending." + ending.mime.slice(6), assetId: ending.id}, ...stills] : stills;
   const images = files.slice(0, Math.max(0, maxAttachments(target) - selected));
   return {images: images.map((o, n) => ({...o, attachment: alias(selected + n + 1, target)})),
     omitted: approved.manifest.outputs.filter(o => [...imageRoles,"blockout","depth","mask"].includes(o.role) && !images.includes(o))};

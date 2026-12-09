@@ -14,17 +14,45 @@ export function activeBlender(plan: VideoPlan, clip: number) {
   return b?.enabled ? b.history.find(h => h.id === b.active[String(clip)] && h.status !== "abandoned") : undefined;
 }
 
+export function technicalFor(plan: VideoPlan, clip: number) {
+  return clip ? plan.pipeline?.technicalClips?.[String(clip)] : plan.pipeline?.technical;
+}
+
+export function currentVideoReview(plan: VideoPlan, handoff: NonNullable<ReturnType<typeof activeBlender>>) {
+  const technical = technicalFor(plan, handoff.clip);
+  if (!technical?.accepted || technical.blenderHandoffId !== handoff.id) return;
+  return handoff.videoReviews?.find(review => review.id === handoff.approvedVideoReviewId && review.technicalRevision === technical.revision);
+}
+
 function precedingApproval(plan: VideoPlan, clip: number) {
   const prior = activeBlender(plan, clip - 1);
   if (!prior || prior.status !== "approved" || !plan.pipeline || prior.source.sourceRevision !== creativeRevision(plan.pipeline) || !precedingIsCurrent(plan, prior)) return;
-  return prior.returns.find(r => r.manifest.returnedRevision === prior.approvedRevision)?.manifest;
+  const manifest = prior.returns.find(r => r.manifest.returnedRevision === prior.approvedRevision)?.manifest;
+  return manifest ? {manifest, video: currentVideoReview(plan, prior)} : undefined;
+}
+
+export function requiredGeneratedEnding(plan: VideoPlan, clip: number) {
+  const handoff = activeBlender(plan, clip);
+  if (!handoff?.source.precedingApproval?.endingFrameId) return;
+  return precedingApproval(plan, clip)?.video;
 }
 
 function precedingIsCurrent(plan: VideoPlan, handoff: NonNullable<ReturnType<typeof activeBlender>>) {
   const dependency = handoff.source.precedingApproval;
   if (!dependency) return true;
   const prior = precedingApproval(plan, handoff.clip);
-  return prior?.handoffId === dependency.handoffId && prior.returnedRevision === dependency.returnedRevision;
+  return prior?.manifest.handoffId === dependency.handoffId && prior.manifest.returnedRevision === dependency.returnedRevision &&
+    (!dependency.endingFrameId || prior.video?.id === dependency.endingFrameId);
+}
+
+export function invalidateDependentTechnical(plan: VideoPlan) {
+  const b = plan.blender;
+  if (!b?.enabled || !plan.pipeline?.technicalClips) return;
+  for (const later of b.history) {
+    if (b.active[String(later.clip)] === later.id && !precedingIsCurrent(plan, later)) {
+      delete plan.pipeline.technicalClips[String(later.clip)];
+    }
+  }
 }
 
 export function approvedBlender(plan: VideoPlan, clip: number) {
@@ -37,7 +65,7 @@ export function approvedBlender(plan: VideoPlan, clip: number) {
   return approved;
 }
 
-export function changeBlender(plan: VideoPlan, action: string, d: Record<string, unknown>, context: unknown, current: boolean) {
+export function changeBlender(plan: VideoPlan, action: string, d: Record<string, unknown>, context: unknown, current: boolean, appearanceAssetIds: string[] = []) {
   const b: BlenderProduction = plan.blender ??= {enabled: false, active: {}, history: []};
   if (action === "blender-toggle") {
     if (typeof d.enabled !== "boolean") throw Error("Choose whether to use Blender");
@@ -48,6 +76,12 @@ export function changeBlender(plan: VideoPlan, action: string, d: Record<string,
       }
     }
     b.enabled = d.enabled;
+    return;
+  }
+  if (action === "blender-share-assets") {
+    const h = b.history.find(item => item.id === d.id && item.status === "approved");
+    if (!h || typeof d.enabled !== "boolean") throw Error("Choose an approved package and a reuse setting");
+    h.reuseWithinCustomer = d.enabled;
     return;
   }
   if (!b.enabled) throw Error("Enable Blender first");
@@ -64,13 +98,18 @@ export function changeBlender(plan: VideoPlan, action: string, d: Record<string,
     if (prior && !["generated", "approved"].includes(prior.status) && prior.source.sourceRevision === creativeRevision(p) && precedingIsCurrent(plan, prior)) throw Error("Approve or abandon the current handoff before regenerating");
     const settings = blenderSettings(d.settings, duration);
     const previousApproval = precedingApproval(plan, clip);
-    if (settings.requirePrevious && (clip <= 1 || !previousApproval)) throw Error("Approve the preceding Blender clip before exporting this dependent handoff");
+    if ((settings.requirePrevious || settings.requireGeneratedEnding) && (clip <= 1 || !previousApproval)) throw Error("Approve the preceding Blender clip before exporting this dependent handoff");
+    if (settings.requireGeneratedEnding && !previousApproval?.video) throw Error("Approve the preceding generated clip’s ending frame before exporting this handoff");
     const source: BlenderSource = {projectId: plan.commissionId, sceneId: plan.id, shotId: plan.id + "-shot-" + clip,
       sourceRevision: creativeRevision(p), duration, projectDuration: p.duration, aspectRatio: p.aspectRatio,
       current: selected?.text ?? p.beats.text, previous: selected && clip > 1 ? {beat: clips[clip - 2]?.text,
-        approvedBlenderClosing: previousApproval?.continuity.closing ?? null} : null,
-      next: selected ? clips[clip]?.text ?? null : null, context,
-      ...(settings.requirePrevious && previousApproval ? {precedingApproval: {handoffId: previousApproval.handoffId, returnedRevision: previousApproval.returnedRevision}} : {})};
+        approvedBlenderClosing: previousApproval?.manifest.continuity.closing ?? null,
+        acceptedGeneratedEnding: previousApproval?.video?.assessment ?? null} : null,
+      next: selected ? clips[clip]?.text ?? null : null, context, appearanceAssetIds,
+      ...((settings.requirePrevious || settings.requireGeneratedEnding) && previousApproval ? {precedingApproval: {
+        handoffId: previousApproval.manifest.handoffId, returnedRevision: previousApproval.manifest.returnedRevision,
+        ...(settings.requireGeneratedEnding && previousApproval.video ? {endingFrameId: previousApproval.video.id} : {}),
+      }} : {})};
     if (clip <= 1 && settings.overlap) throw Error("Incoming overlap requires a preceding clip");
     const beat = selected?.text ?? p.beats.text;
     const label = (field: string) => field.replace(/[A-Z]/g, letter => " " + letter.toLowerCase());
@@ -86,14 +125,9 @@ export function changeBlender(plan: VideoPlan, action: string, d: Record<string,
     b.history.push({id, clip, source: {...source, context: null}, settings, original, prompt, templateVersion: BLENDER_TEMPLATE,
       createdAt: new Date().toISOString(), status: "generated", returns: []});
     b.active[String(clip)] = id;
-    if (clip) {
-      delete p.technicalClips?.[String(clip)];
-      for (const later of b.history) {
-        if (b.active[String(later.clip)] === later.id && later.clip > clip && !precedingIsCurrent(plan, later)) {
-          delete p.technicalClips?.[String(later.clip)];
-        }
-      }
-    } else delete p.technical;
+    if (clip) delete p.technicalClips?.[String(clip)];
+    else delete p.technical;
+    invalidateDependentTechnical(plan);
     return;
   }
 
@@ -135,4 +169,18 @@ export function changeBlender(plan: VideoPlan, action: string, d: Record<string,
     if (h.clip) delete plan.pipeline.technicalClips?.[String(h.clip)];
     else delete plan.pipeline.technical;
   }
+}
+
+export function projectBlenderAssets(plans: VideoPlan[], targetProject: string) {
+  return plans.flatMap(plan => (plan.blender?.history ?? []).flatMap(h => {
+    if (h.status !== "approved" || (plan.commissionId !== targetProject && !h.reuseWithinCustomer)) return [];
+    const returned = h.returns.find(r => r.manifest.returnedRevision === h.approvedRevision);
+    if (!returned) return [];
+    return (returned.manifest.assets ?? []).flatMap(asset => {
+      const file = returned.manifest.outputs.find(output => output.assetId === asset.outputAssetId);
+      if (!file || !Object.hasOwn(returned.files, file.assetId)) return [];
+      return [{...asset, projectId: plan.commissionId, generation: plan.generation, handoffId: h.id,
+        returnedRevision: returned.manifest.returnedRevision, filename: file.filename}];
+    });
+  })).slice(-60);
 }

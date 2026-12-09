@@ -1,5 +1,5 @@
-import { handleBlenderFile } from "./blender-files";
-import { changeBlender } from "./blender-production";
+import { handleBlenderFile, handleBlenderEndingFrame } from "./blender-files";
+import { changeBlender, projectBlenderAssets } from "./blender-production";
 import { randomUUID } from "node:crypto";
 import { deleteImage, getImage, putImage, voiceReferenceKey } from "./video-image-store";
 import { styleOf } from "./style-reference";
@@ -33,7 +33,7 @@ export const isVoiceReferenceUpload = (request: Request, path: string[]) =>
   request.method === "POST" && isVideoRoute(path) && path.length === 5 && path[4] === "voice-reference";
 
 export const isBlenderFileUpload = (request: Request, path: string[]) =>
-  request.method === "POST" && isVideoRoute(path) && path.length === 5 && path[4] === "blender-file";
+  request.method === "POST" && isVideoRoute(path) && path.length === 5 && ["blender-file", "blender-ending-frame"].includes(path[4]);
 
 async function voiceBytes(request: Request): Promise<Buffer> {
   const max = 24 * 1024 * 1024;
@@ -63,7 +63,9 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   const voiceRoute = path.length === 5 && path[4] === "voice-reference";
   const voiceUpload = isVoiceReferenceUpload(request, path);
   const blenderFile = path.length === 5 && path[4] === "blender-file";
-  if ((path.length !== 4 && !voiceRoute && !blenderFile) || !CUSTOMER_ID.test(cid)) return json({ error: "Not found" }, 404);
+  const blenderAssets = path.length === 5 && path[4] === "blender-assets";
+  const blenderEnding = path.length === 5 && path[4] === "blender-ending-frame";
+  if ((path.length !== 4 && !voiceRoute && !blenderFile && !blenderAssets && !blenderEnding) || !CUSTOMER_ID.test(cid)) return json({ error: "Not found" }, 404);
   const actor = a.subject;
   const customer = findCustomer(await repository.read(CUSTOMERS_WORKSPACE), cid);
   const commission = findCommission(await repository.read(`factory-commissions-${cid}`), commissionId);
@@ -73,6 +75,15 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   const ws = videoWorkspace(cid);
   const view = (p: ReturnType<typeof findPlan>) => json({ plan: p || null, commission: { id: commission.id, name: commission.name }, customer: { id: customer.id, name: customer.name }, generation, label });
 
+  if (blenderAssets) {
+    if (request.method !== "GET") return json({error: "Method not allowed"}, 405);
+    return json({assets: projectBlenderAssets((await repository.read(ws)).videoPlans ?? [], commissionId)});
+  }
+  if (blenderEnding) {
+    const dossier = request.method === "POST" ? currentVersion(versionsOf(await repository.read(brandIntelWorkspace(cid)))) : undefined;
+    return handleBlenderEndingFrame(request, repository, {customerId: cid, projectId: commissionId, generation, ws, actor,
+      isCurrent: (plan, db) => pipelineIsCurrent({customer, commission, generation, dossier}, plan, imagesOf(db, commissionId), styleOf(db, commissionId))});
+  }
   if (blenderFile) return handleBlenderFile(request, repository, {customerId: cid, projectId: commissionId, generation, ws});
 
   if (voiceRoute) {
@@ -140,6 +151,11 @@ export async function handleVideo(request: Request, path: string[], a: Principal
       const images = imagesOf(db, commissionId);
       const style = styleOf(db, commissionId);
       const accepted = (stage: "info" | "story" | "scene" | "voice") => plan.pipeline?.[stage]?.accepted ? plan.pipeline[stage]?.text : null;
+      const reuse = data.reuse ?? [];
+      if (!Array.isArray(reuse) || reuse.length > 24) throw Error("Select up to 24 reusable Blender assets");
+      const reusableBlenderAssets = projectBlenderAssets(db.videoPlans ?? [], commissionId).filter(asset =>
+        reuse.includes(asset.handoffId + ":" + asset.assetId));
+      if (reusableBlenderAssets.length !== reuse.length) throw Error("A reusable asset is no longer available for this project");
       const context = {
         project: commission.name, customer: customer.name, audience: label, brief: commission.brief,
         redLines: customer.redLines, projectInformation: accepted("info"), storyBible: accepted("story"),
@@ -148,10 +164,11 @@ export async function handleVideo(request: Request, path: string[], a: Principal
           ({id, title, why, palette, composition, camera, film, lens})),
         assets: images.map(({id, name, title, category, description, profile}) => ({id, name, title, category, description, locks: profile?.locks})),
         style: style ? {imageId: style.imageId, fields: style.fields, notes: style.notes} : null,
+        reusableBlenderAssets,
         approvedLearnings: plan.blender?.history.flatMap(h => h.returns.filter(r =>
           r.manifest.returnedRevision === h.approvedRevision && r.manifest.learnings).map(r => r.manifest.learnings)).slice(-8),
       };
-      changeBlender(plan, action, data, context, pipelineIsCurrent({customer, commission, generation, dossier}, plan, images, style));
+      changeBlender(plan, action, data, context, pipelineIsCurrent({customer, commission, generation, dossier}, plan, images, style), images.map(image => image.id));
       return plan;
     }));
   }

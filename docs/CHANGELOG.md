@@ -1023,3 +1023,5 @@ FAC-VWS-030, FAC-VWS-025. Proposed, uncommitted, branch feat/happywan-video-engi
 ## CHG-0152 — Blender-assisted technical generation (9 December 2026)
 
 Codex, feature/blender-spatial-control, base a68ec35. BL-001–BL-012 and FAC-VWS-025/029/030. PRD impact: 1.56.0 adds approved optional previsualisation, deterministic Claude instructions, durable handoff and reconciliation, private production files and model-specific prompt/reference export. Enables producers to preserve external creative work and explicitly approve changes. See TESTING.md for checks. Branch implementation, pending review and live acceptance.
+
+The same PR adds a project-scoped Blender asset registry, explicit reuse within one customer, and durable accepted ending frames for dependent technical ZIPs.

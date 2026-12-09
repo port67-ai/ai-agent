@@ -1,9 +1,10 @@
+import { activeBlender, approvedBlender, invalidateDependentTechnical, technicalFor } from "./blender-production";
 import { mediaInfo } from "./studio-media";
 import { randomUUID } from "node:crypto";
 import { getImage, putImage, deleteImage, blenderKey } from "./video-image-store";
 import { sniffImage } from "./video-images";
 import { findPlan } from "./video-steps-commands";
-import type { Generation } from "./model";
+import type { Database, Generation, VideoPlan } from "./model";
 import type { Repository } from "./repository";
 
 export function blenderMedia(bytes: Buffer, ext: string) {
@@ -94,6 +95,64 @@ export async function handleBlenderFile(request: Request, repo: Repository, scop
     return Response.json({plan}, {status: 201, headers: {"cache-control": "no-store"}});
   } catch (error) {
     await deleteImage(key(id));
+    throw error;
+  }
+}
+
+export async function handleBlenderEndingFrame(request: Request, repo: Repository, scope: {
+  customerId: string; projectId: string; generation: Generation; ws: string; actor: string; isCurrent: (plan: VideoPlan, db: Database) => boolean;
+}) {
+  const {customerId, projectId, generation, ws, actor} = scope;
+  const query = new URL(request.url).searchParams;
+  const keyFor = (id: string, mime: string) => blenderKey(customerId, projectId, id, mime.slice(6));
+  const select = (plan: ReturnType<typeof findPlan>) => {
+    const handoff = plan?.blender?.history.find(h => h.id === query.get("handoff"));
+    if (!plan || !handoff) throw Error("Blender handoff not found");
+    return {plan, handoff};
+  };
+  const db = await repo.read(ws);
+  const initial = select(findPlan(db, projectId, generation));
+  if (request.method === "GET") {
+    const review = initial.handoff.videoReviews?.find(r => r.id === query.get("review"));
+    if (!review) return new Response(null, {status: 404});
+    const bytes = await getImage(keyFor(review.id, review.mime));
+    return new Response(new Uint8Array(bytes), {headers: {
+      "content-type": review.mime, "content-disposition": `attachment; filename="accepted-ending.${review.mime.slice(6)}"`,
+      "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'",
+    }});
+  }
+  if (request.method !== "POST") return new Response(null, {status: 405});
+  const assessment = decodeURIComponent(request.headers.get("x-port67-continuity") || "").trim();
+  if (!assessment || assessment.length > 2000) throw Error("Enter an assessment of the generated clip’s ending state");
+  const current = ({plan, handoff}: typeof initial, snapshot: Database) => {
+    const technical = technicalFor(plan, handoff.clip);
+    if (!scope.isCurrent(plan, snapshot) || activeBlender(plan, handoff.clip)?.id !== handoff.id || !approvedBlender(plan, handoff.clip) ||
+      !technical?.accepted || technical.blenderHandoffId !== handoff.id || technical.revision !== query.get("technicalRevision")) throw Error("Accept the current technical prompt before recording the generated ending frame");
+    return technical;
+  };
+  current(initial, db);
+  const bytes = await uploadBytes(request, 8 * 1024 * 1024);
+  const mime = sniffImage(bytes);
+  const media = mime && mediaInfo(bytes, mime);
+  const [width, height] = initial.handoff.source.aspectRatio.split(":").map(Number);
+  if (!mime || !media || Math.abs(media.width - media.height * width / height) > 1) throw Error("Choose an ending frame with the approved aspect ratio");
+  const id = randomUUID();
+  await putImage(keyFor(id, mime), bytes, mime);
+  try {
+    const plan = await repo.mutate(ws, db => {
+      const selection = select(findPlan(db, projectId, generation));
+      const technical = current(selection, db);
+      const handoff = selection.handoff;
+      if (handoff.approvedVideoReviewId !== initial.handoff.approvedVideoReviewId) throw Error("Another ending frame was approved. Reload before replacing it.");
+      (handoff.videoReviews ??= []).push({id, bytes: bytes.length, mime, technicalRevision: technical.revision,
+        assessment, reviewedAt: new Date().toISOString(), reviewedBy: actor});
+      handoff.approvedVideoReviewId = id;
+      invalidateDependentTechnical(selection.plan);
+      return selection.plan;
+    });
+    return Response.json({plan}, {status: 201, headers: {"cache-control": "no-store"}});
+  } catch (error) {
+    await deleteImage(keyFor(id, mime));
     throw error;
   }
 }

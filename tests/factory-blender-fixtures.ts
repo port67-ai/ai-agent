@@ -27,6 +27,7 @@ export function blenderReturn(h: BlenderHandoff, returnedRevision = 1): Manifest
       subjectAction: "Actuator moves from 4s to 8s", cameraAction: "Dolly right", objectAction: "Subject reaches datum",
       composition: "Sensor centred", endState: "Continue the dolly at matching velocity", nextBeat: "Clip 2 picks up motion"}],
     revisedPrompt: "# Revised optical sensor dolly\nUse a 50mm lens and a 1.1m camera height.", changeLog: "35mm to 50mm. Review Clip 2 framing and the Director’s Beat Script.",
+    assets: [{assetId: "optical-track-rig", kind: "camera-rig", purpose: "spatial", name: "Optical tracking rig", detail: "Rig in fixture.blend", outputAssetId: "blend", appearanceAssetId: ""}],
     dependencies: [], continuity: {status: "review", opening: "Actuator at rest", closing: "Actuator on datum and dolly moving right", next: "Clip 2 needs 50mm and matching camera velocity"},
     limitations: "", learnings: "Use a datum marker on the rig", resume: "Open the saved scene on frame 1."};
 }

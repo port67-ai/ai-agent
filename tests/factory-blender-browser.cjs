@@ -24,6 +24,7 @@ const { blenderReturn, blenderBytes, connectedBeats } = require("./factory-blend
         const request = route.request(), url = new URL(request.url());
         const path = url.pathname.split("/api/factory/")[1];
         let body = {};
+        if (path.startsWith("workflow-overview/")) return route.fulfill({status: 404, json: {error: "Overview outside this fixture"}});
         if (path === "session") body = {principal: producer, config: {}};
         if (path === "customers") body = {customers: [{id: cid, name: "Aperture Engineering"}]};
         if (path === "commissions/" + cid) body = {commissions: [{id: pid, name: "Optical actuator", audience: {[gen]: {}}, directionGenerations: [gen]}]};
@@ -67,7 +68,7 @@ const { blenderReturn, blenderBytes, connectedBeats } = require("./factory-blend
     const h = plan.blender.history[0];
     const manifest = blenderReturn(h, 2);
     const importReturn = value => region().getByLabel("Import return manifest").setInputFiles({name: "manifest.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value))});
-    await importReturn({...manifest, returnedRevision: 1, outputs: []});
+    await importReturn({...manifest, returnedRevision: 1, outputs: [], assets: []});
     await region().getByText("Missing output role: blockout").waitFor();
     assert.equal(await region().getByRole("button", {name: "Approve reconciliation"}).isDisabled(), true);
     await importReturn(manifest);

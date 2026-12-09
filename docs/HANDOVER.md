@@ -430,3 +430,5 @@ CHG-0151, proposed and uncommitted. In Video generation, the video production ag
 ## CHG-0152 — Blender-assisted technical generation
 
 Branch `feature/blender-spatial-control` based on `a68ec35433a85b8b8fb24b108423087adf72bab2`. BL-001–BL-012, PRD 1.56.0. Open Video generation → Technical generation prompt → Blender spatial control. Use approved beats, generate and export a Claude prompt, then import the manifest and files. Review continuity and approve; the existing technical prompt generator consumes the approved ShotSpec and supported image references. See [feature specification](BLENDER_PRODUCTION.md) and [test evidence](TESTING.md). For live acceptance, use the producer's configured Claude MCP session and a rights-cleared fictional project. Check private Firebase Storage access and exported ZIPs before production use.
+
+PR #113 includes project asset reuse with explicit same-customer sharing and accepted generated ending frames for dependent clips. Frame approval is bound to the exact accepted technical prompt and requires the actual output image supplied by the producer.

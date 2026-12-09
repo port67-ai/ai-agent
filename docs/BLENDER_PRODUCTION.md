@@ -7,7 +7,8 @@
 3. Use **SAVE BLENDER CHECKPOINT** in Claude when pausing. Record the checkpoint location and resume steps in Port67.ai. On return, open the saved project and handoff. **REVIEW PRODUCTION CHANGES** requests a comparison in the Claude conversation.
 4. Type **FINALISE BLENDER HANDOFF** and import the JSON manifest. Upload the files to their named slots. A partial manifest can list available files and missing dependencies. Import a new increasing revision to correct a return; keep the same asset ID, filename and type only for files whose bytes should carry forward.
 5. Compare the original beat, field changes and opening, closing and adjoining shot notes. Confirm continuity and approve the return. When upstream work has changed, compare the stale export with the current creative stages and generate a new handoff. The older evidence remains in history.
-6. Generate the model-specific technical prompt and use the existing ZIP output with its numbered references. Review the external video and check its actual boundary frames before approving dependent footage.
+6. Generate the model-specific technical prompt and use the existing ZIP output with its numbered references. After accepting the technical prompt and generating externally, use **Review generated clip continuity** to approve an actual ending frame with its camera, subject, lighting, object and environment state. For a dependent clip, select the requirement for that approved ending frame. The next ZIP attaches it as a generic image reference.
+7. Use **Browse reusable Blender assets** to include approved rigs, layouts and linked appearance references in another export. To allow reuse in other projects under the same customer, enable reuse on the source handoff. Download assets from the browser before handing them to Claude.
 
 ## Template and timing
 
@@ -29,6 +30,7 @@ The complete worked JSON structure is embedded in each prompt. The API validates
 | beats | Consecutive visible frame ranges with local start/end seconds, camera, subject, object, composition, end state and next-beat relationship. |
 | revisedPrompt, changeLog, resume, limitations, learnings | Approved-return candidate text, production changes, reproduction steps, unresolved issues and project-local lessons |
 | outputs | Flat filenames, unique stable asset IDs and role. Required roles depend on mode and selected passes. |
+| assets | Optional semantic registry entries with a stable item ID, kind, purpose, containing output ID and optional approved project appearance-image ID. |
 | dependencies | Asset ID, detail, and available or missing status |
 | continuity | Status review or matched, opening, closing, and next-shot impact |
 
@@ -46,4 +48,4 @@ The supported contract is the existing manual prompt and ordered reference expor
 
 ## Limits and follow-up
 
-Existing project assets and handoff history supply scoped reuse. The feature keeps project learnings local and requires producers to review them before external use. Cross-project asset promotion, an agency-wide knowledge catalogue, importing actual accepted generated ending frames as a dependency, and measured cost-per-approved-second reporting need additional workflow and permission design. Live Claude MCP and external generation require producer acceptance. Future automation can add verified first/last inputs or video adapters through the existing metered gateway with explicit transfer authorisation.
+The project registry derives approved entries from immutable return revisions. Cross-project catalogue visibility requires explicit same-customer sharing. The feature keeps production learnings project-local. An agency-wide learning catalogue and measured cost-per-approved-second reporting need additional workflow and governance. Live Claude MCP and external generation require producer acceptance. Future automation can add verified first/last inputs or video adapters through the existing metered gateway with explicit transfer authorisation.
