@@ -426,3 +426,7 @@ CHG-0150, proposed and uncommitted. With Seedance 2.5 chosen, the ZIP names the 
 
 
 CHG-0151, proposed and uncommitted. In Video generation, the video production agent picker now offers HappyWan as well as MAGI-2 and Seedance 2.5. HappyWan takes 2 to 40 seconds, ratios 16:9, 9:16 or 1:1, and up to 50 images. Its prompt says @image1, @image2 and the ZIP names files 01-image1.png and so on. Upload in the order shown at the top of asset-manifest.txt. Clips are still 5, 10 or 15 seconds; for anything longer choose Total duration. Changing the agent means regenerating the technical prompt, as before.
+
+## CHG-0152 — Blender-assisted technical generation
+
+Branch `feature/blender-spatial-control` based on `a68ec35433a85b8b8fb24b108423087adf72bab2`. BL-001–BL-012, PRD 1.56.0. Open Video generation → Technical generation prompt → Blender spatial control. Use approved beats, generate and export a Claude prompt, then import the manifest and files. Review continuity and approve; the existing technical prompt generator consumes the approved ShotSpec and supported image references. See [feature specification](BLENDER_PRODUCTION.md) and [test evidence](TESTING.md). For live acceptance, use the producer's configured Claude MCP session and a rights-cleared fictional project. Check private Firebase Storage access and exported ZIPs before production use.

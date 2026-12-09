@@ -65,3 +65,7 @@ factory-video-steps (age group gate, producer and AI references with accept rule
 
 ## CHG-0116 acceptance
 factory-video-images (name cleaning and clashes, real type check and SVG refusal, size and empty refusals, private inline serving, project scoping, rename rules, delete removes the file, 60 limit, signed-out refusal, @names in the prompts context and unknown @names stripped), factory-video-images-ui (upload button, carousel, review panel, copy @name, prompts @name list and missing warning). Not covered: real browser layout, drag and drop, clipboard.
+
+## CHG-0152 Blender handoff
+
+`npx tsx tests/factory-blender.test.ts` exercises the signed-in Video Steps API, local persistence and synthetic media. The two ten-second connected clips cover 240-frame exports, prompt instructions, checkpoint persistence, wrong IDs, incomplete packages, malformed paths, private files, field-level revisions, continuity approval, model aliases, stale sources and disabling Blender. `node tests/factory-blender-browser.cjs` exercises the actual workspace UI with synthetic API responses. See the [Blender feature specification](BLENDER_PRODUCTION.md) for live acceptance.

@@ -548,3 +548,12 @@ CHG-0149 (FAC-VWS-030) applies the attachment rules: at most 10 per generation, 
 CHG-0150 (FAC-VWS-030) uses @img1, @img2 for Seedance 2.5 and @Image1, @Image2 for MAGI-2, in the generated prompt, the downloaded prompt texts and the downloaded file names. Proposed and uncommitted.
 
 CHG-0151 (FAC-VWS-030, FAC-VWS-025) adds HappyWan as a third video production agent with the Happycut V1 skill: 2 to 40 seconds, 16:9, 9:16 or 1:1, up to 50 image references as @image1, @image2. Proposed and uncommitted. Not yet tried against a real HappyWan call.
+
+## Blender-assisted previsualisation (CHG-0152)
+
+| Requirements | Delivery | Evidence and limits |
+| --- | --- | --- |
+| BL-001, BL-002, BL-003, BL-004 | Implemented | Technical Generation UI and deterministic prompt compiled from approved project stages and adjoining beats. |
+| BL-005, BL-006, BL-007, BL-011 | Implemented | Durable handoff statuses and checkpoint notes, reminders, return revisions and missing-output recovery. |
+| BL-008, BL-009, BL-012 | Implemented | Scoped manifest imports and private inert files, explicit approval, stale source guard and retained revisions. |
+| BL-010 | Implemented for manual image exports | Approved ShotSpec and ordered generic still images use existing model adapters. Dedicated video/depth/mask/endpoint conditioning and live provider acceptance remain open. |

@@ -10,7 +10,11 @@ const VOICE_KEY = /^voice-references\/cust_[a-f0-9]{32}\/comm_[a-f0-9]{32}\/[a-f
 export function voiceReferenceKey(customerId: string, commissionId: string, id: string, extension: "wav" | "mp4") {
   return checked(`voice-references/${customerId}/${commissionId}/${id}.${extension}`);
 }
-const checked = (key: string) => { if (!KEY.test(key) && !VOICE_KEY.test(key)) throw new Error("Invalid file key"); return key; };
+const BLENDER_KEY = /^blender-handoffs\/cust_[a-f0-9]{32}\/comm_[a-f0-9]{32}\/[a-f0-9-]{36}\.(blend|py|mp4|png|jpg|jpeg|webp)$/;
+export function blenderKey(customerId: string, commissionId: string, id: string, ext: string) {
+  return checked(`blender-handoffs/${customerId}/${commissionId}/${id}.${ext}`);
+}
+const checked = (key: string) => { if (!KEY.test(key) && !VOICE_KEY.test(key) && !BLENDER_KEY.test(key)) throw new Error("Invalid file key"); return key; };
 export function imageKey(customerId: string, commissionId: string, id: string, mime: string) {
   const ext = IMAGE_EXT[mime];
   if (!ext) throw new Error("Unsupported file type");

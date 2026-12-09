@@ -1,7 +1,7 @@
 # PORT67 FACTORY — MASTER PRODUCT REQUIREMENTS DOCUMENT
 
 **Document ID:** P67-FAC-PRD
-**Version:** 1.55.0
+**Version:** 1.56.0
 **Date:** 12 November 2026
 **Status:** Owner-confirmed creative direction (CHG-0003); underlying architecture/baseline proposals and Synapse audit remain pending
 **Owner:** Port67.ai — Product & Architecture
@@ -1697,3 +1697,24 @@ CHG-0131 (FAC-VWS-001/002/004/012/026/028/029/030): compact wrapping sidebar, Pr
 CHG-0133 (FAC-VWS-001/002/004/012): full-width customer/project editors with selection and creation controls together above content; flat underlined tabs throughout workspace, responsive horizontal overflow and visible keyboard focus.
 
 CHG-0134 (FAC-VWS-001/002/004/012): compact label-only workspace tabs, shortened names, grey selected fill with orange underline, standard compact action buttons matching Reference Brief small buttons. Keep status in content panels, preserve accessible focus and existing workflows.
+
+## 34. Blender-assisted video previsualisation
+
+Owner-authorised scope in CHG-0152. Existing video production proceeds without Blender when the optional branch is disabled.
+
+| ID | Approved requirement |
+| --- | --- |
+| BL-001 | Approved creative and temporal intent is model-independent and shared by spatial planning and technical generation. |
+| BL-002 | Blender is optional. Support per-clip stills, animated blockouts, advanced passes, handles and continuity settings. |
+| BL-003 | Producers paste a complete prompt into Claude using their existing Blender MCP connection. |
+| BL-004 | Each prompt includes operating instructions, approved context, cinematic and timing guidance, and the complete return contract. |
+| BL-005 | Durable exported handoffs show finalisation and checkpoint reminders until reconciliation approval or intentional abandonment. |
+| BL-006 | Claude prompts include reminders triggered by completion or pausing during an open conversation. |
+| BL-007 | Track external status, checkpoints, resume notes and incomplete package recovery. |
+| BL-008 | Explicitly reconcile revisions, stale sources, media and continuity before technical generation for a Blender-assisted clip. |
+| BL-009 | Retain prompt, package and asset history with an explicit approved revision pointer. |
+| BL-010 | Use the existing model-specific technical prompt and reference export path. Report unsupported spatial inputs without silently discarding them. |
+| BL-011 | Persist workflow commands and resume context in the producer workspace. |
+| BL-012 | Keep Claude MCP and Blender execution external. Import bounded inert files through existing access controls. |
+
+Acceptance uses two ten-second 24 fps clips linked by a continuous camera move, a 35mm to 50mm lens change, a revised beat and an incomplete return. The approver reviews adjoining shot implications before the revised ShotSpec can drive the technical prompt. Production should retain the original prompt and every imported revision. The standard non-Blender workflow remains available.

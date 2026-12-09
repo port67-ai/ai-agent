@@ -1,3 +1,5 @@
+import { handleBlenderFile } from "./blender-files";
+import { changeBlender } from "./blender-production";
 import { randomUUID } from "node:crypto";
 import { deleteImage, getImage, putImage, voiceReferenceKey } from "./video-image-store";
 import { styleOf } from "./style-reference";
@@ -30,6 +32,9 @@ export const isVideoRoute = (path: string[]) => path[0] === "video";
 export const isVoiceReferenceUpload = (request: Request, path: string[]) =>
   request.method === "POST" && isVideoRoute(path) && path.length === 5 && path[4] === "voice-reference";
 
+export const isBlenderFileUpload = (request: Request, path: string[]) =>
+  request.method === "POST" && isVideoRoute(path) && path.length === 5 && path[4] === "blender-file";
+
 async function voiceBytes(request: Request): Promise<Buffer> {
   const max = 24 * 1024 * 1024;
   const reader = request.body?.getReader();
@@ -57,7 +62,8 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   const [, cid, commissionId, gen] = path;
   const voiceRoute = path.length === 5 && path[4] === "voice-reference";
   const voiceUpload = isVoiceReferenceUpload(request, path);
-  if ((path.length !== 4 && !voiceRoute) || !CUSTOMER_ID.test(cid)) return json({ error: "Not found" }, 404);
+  const blenderFile = path.length === 5 && path[4] === "blender-file";
+  if ((path.length !== 4 && !voiceRoute && !blenderFile) || !CUSTOMER_ID.test(cid)) return json({ error: "Not found" }, 404);
   const actor = a.subject;
   const customer = findCustomer(await repository.read(CUSTOMERS_WORKSPACE), cid);
   const commission = findCommission(await repository.read(`factory-commissions-${cid}`), commissionId);
@@ -66,6 +72,8 @@ export async function handleVideo(request: Request, path: string[], a: Principal
   if (!commission.audience?.[generation] || !(commission.directionGenerations || []).includes(generation)) throw new Error(`Select ${label} for direction on the project first. Video steps start from a saved, selected age group.`);
   const ws = videoWorkspace(cid);
   const view = (p: ReturnType<typeof findPlan>) => json({ plan: p || null, commission: { id: commission.id, name: commission.name }, customer: { id: customer.id, name: customer.name }, generation, label });
+
+  if (blenderFile) return handleBlenderFile(request, repository, {customerId: cid, projectId: commissionId, generation, ws});
 
   if (voiceRoute) {
     const query = new URL(request.url).searchParams;
@@ -123,6 +131,30 @@ export async function handleVideo(request: Request, path: string[], a: Principal
 
   if (request.method === "GET") return view(findPlan(await repository.read(ws), commissionId, generation));
   const action = typeof data.action === "string" ? data.action : "";
+
+  if (action.startsWith("blender-")) {
+    const dossier = currentVersion(versionsOf(await repository.read(brandIntelWorkspace(cid))));
+    return view(await repository.mutate(ws, db => {
+      const plan = findPlan(db, commissionId, generation);
+      if (!plan) throw Error("Save a video plan first");
+      const images = imagesOf(db, commissionId);
+      const style = styleOf(db, commissionId);
+      const accepted = (stage: "info" | "story" | "scene" | "voice") => plan.pipeline?.[stage]?.accepted ? plan.pipeline[stage]?.text : null;
+      const context = {
+        project: commission.name, customer: customer.name, audience: label, brief: commission.brief,
+        redLines: customer.redLines, projectInformation: accepted("info"), storyBible: accepted("story"),
+        sceneCraft: accepted("scene"), voiceSheet: accepted("voice"),
+        references: plan.references.filter(r => r.accepted).map(({id, title, why, palette, composition, camera, film, lens}) =>
+          ({id, title, why, palette, composition, camera, film, lens})),
+        assets: images.map(({id, name, title, category, description, profile}) => ({id, name, title, category, description, locks: profile?.locks})),
+        style: style ? {imageId: style.imageId, fields: style.fields, notes: style.notes} : null,
+        approvedLearnings: plan.blender?.history.flatMap(h => h.returns.filter(r =>
+          r.manifest.returnedRevision === h.approvedRevision && r.manifest.learnings).map(r => r.manifest.learnings)).slice(-8),
+      };
+      changeBlender(plan, action, data, context, pipelineIsCurrent({customer, commission, generation, dossier}, plan, images, style));
+      return plan;
+    }));
+  }
 
   if (action === "pipeline-generate" || action === "pipeline-accept" || action === "pipeline-draft") {
     const dossier = currentVersion(versionsOf(await repository.read(brandIntelWorkspace(cid))));

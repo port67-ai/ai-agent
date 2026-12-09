@@ -120,3 +120,7 @@ FAC-VWS-025/029/030 (integration groundwork only). PRD impact: none; existing ge
 
 ## CHG-0151 — HappyWan as a third video production agent (9 December 2026)
 FAC-VWS-030/025. PRD impact: none for now. Decisions: cap at 40 seconds although the model allows 45, as the product brief set; allow only 16:9, 9:16 and 1:1 because the app offers no wider ratios; carry the 7,500-character ceiling from the Seedance engine as an unverified assumption; send the opening still as a composition reference for shot 1 only, because HappyWan cannot combine Frames and References modes; number references @image1 onwards in upload order, unverified against the live model. Branch feat/happywan-video-engine.
+
+## PRODUCT-025 — Manual Blender and Claude round trip (CHG-0152)
+
+Approved by the owner in BL-001–BL-012. Use accepted creative stages as the source for a deterministic, versioned Claude prompt. Keep Blender and MCP in the producer's Claude session. Store versioned return metadata in the existing repository and files in private object storage. Apply approved revisions through the existing technical prompt path. The verified application contract for reference consumption is the ordered manual image export.
