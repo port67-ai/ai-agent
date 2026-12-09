@@ -71,7 +71,16 @@ assert.match(renderToStaticMarkup(<ScriptSection plan={plan} {...p} cid="cust" i
 const none = renderToStaticMarkup(<VideoAgentPicker value="" onChange={() => {}} />);
 assert.match(none, /role="radio" aria-checked="false"[^>]*><strong> MAGI-2<\/strong>/);
 assert.match(none, /Seedance 2\.5/);
-assert.match(none, /Choose MAGI-2 or Seedance 2\.5 to continue\./);
+assert.match(none, /Choose MAGI-2, Seedance 2\.5 or HappyWan to continue\./);
+// CHG-0151: HappyWan is the third choice, with its own skill and limits.
+assert.match(none, /HappyWan/);
+assert.match(none, /Happycut V1 · happycut-v1-adapter/);
+assert.match(none, /2 to 40 seconds, 16:9, 9:16 or 1:1, up to 50 image references, native audio/);
+const happy = renderToStaticMarkup(<VideoAgentPicker value="happywan" onChange={() => {}} />);
+assert.match(happy, /aria-checked="true" class="w-agentpick-option selected"/);
+assert.equal((happy.match(/aria-checked="true"/g) || []).length, 1, "only HappyWan is selected");
+assert.match(happy, /<\/svg> HappyWan<\/strong>/, "the selected option shows the tick and its name");
+assert.doesNotMatch(happy, /to continue/);
 const magi = renderToStaticMarkup(<VideoAgentPicker value="magi-2" onChange={() => {}} />);
 assert.match(magi, /aria-checked="true" class="w-agentpick-option selected"/);
 assert.doesNotMatch(magi, /to continue/);

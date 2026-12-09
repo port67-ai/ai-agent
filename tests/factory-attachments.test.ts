@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { MAX_ATTACHMENTS, alias, attachmentBudget, attachmentFilename, halvedClipLength, uploadOrder, withAliases } from "../src/lib/factory/attachments";
+import { HAPPYWAN_MAX_IMAGES, MAX_ATTACHMENTS, alias, attachmentBudget, attachmentFilename, halvedClipLength, maxAttachments, uploadOrder, withAliases } from "../src/lib/factory/attachments";
 import { prepareDownload } from "../src/components/factory/asset-downloads";
 
 // Attachment rules for video generation (CHG-0149): at most 10, numbered @Image1.. in selection order, files renamed to match,
@@ -66,4 +66,33 @@ const sdPlan = prepareDownload(lib, [{ name: "technical-prompt.txt", text: "@Ima
 assert.deepEqual(sdPlan.filenames, ["assets/01-img1.png", "assets/02-img2.jpg", "assets/03-img3.webp"]);
 assert.equal(sdPlan.texts[0].text, "@img1 beside @img2");
 assert.doesNotMatch(sdPlan.manifest, /CHECK:/);
-console.log("attachments: aliases, renamed files, upload order and the 10-asset rule passed");
+// CHG-0151: HappyWan reads @image1, @image2 (lower case) and takes up to 50 reference images; the other models keep 10.
+assert.equal(HAPPYWAN_MAX_IMAGES, 50);
+assert.equal(maxAttachments("happywan"), 50);
+assert.equal(maxAttachments("seedance-2.5"), 10);
+assert.equal(maxAttachments("magi-2"), 10);
+assert.equal(maxAttachments(), 10);
+assert.equal(maxAttachments(""), 10);
+assert.equal(alias(2, "happywan"), "@image2");
+assert.equal(alias(12, "happywan"), "@image12");
+assert.equal(attachmentFilename(3, "image/png", "happywan"), "03-image3.png");
+const hw = withAliases("Open on @fragrance, then @Image2, @img3, @image 3, @[Image 1](image_1) and @IMAGE2.", assets, "happywan");
+assert.equal(hw.text, "Open on @image1, then @image2, @image3, @image3, @image1 and @image2.");
+assert.deepEqual(hw.unresolved, []);
+assert.equal(withAliases("@image1 and @fragrance", assets, "magi-2").text, "@Image1 and @Image1", "a HappyWan prompt switched to MAGI-2 is converted");
+assert.deepEqual(withAliases("@image4", assets, "happywan").unresolved, ["image4"], "out of range is flagged");
+assert.match(uploadOrder(assets, "happywan"), /^UPLOAD ORDER: [^\n]*refers to them as @image1, @image2 and so on \(HappyWan format\)\. Maximum 50\.\n1\. 01-image1\.png = @image1 = @fragrance/);
+const hwPlan = prepareDownload(lib, [{ name: "technical-prompt.txt", text: "@Image1 beside @Raw Travertine Plinth" }], true, "happywan");
+assert.deepEqual(hwPlan.filenames, ["assets/01-image1.png", "assets/02-image2.jpg", "assets/03-image3.webp"]);
+assert.equal(hwPlan.texts[0].text, "@image1 beside @image2");
+assert.doesNotMatch(hwPlan.manifest, /CHECK:/);
+// Eleven assets are over the limit for MAGI-2 and Seedance, within it for HappyWan; 51 is over for HappyWan.
+assert.throws(() => prepareDownload(eleven, [], true, "seedance-2.5"), /at most 10 attachments/);
+assert.doesNotThrow(() => prepareDownload(eleven, [], true, "happywan"));
+const fiftyOne = Array.from({ length: 51 }, (_, i) => ({ ...(lib as unknown as object[])[0], id: "y" + i, name: "b" + i })) as never as Parameters<typeof prepareDownload>[0];
+assert.throws(() => prepareDownload(fiftyOne, [], true, "happywan"), /at most 50 attachments\. Select 50 or fewer/);
+const overTen = [{ index: 1, start: 0, end: 40, count: 20 }];
+assert.match(attachmentBudget(40, 0, overTen).message, /accept at most 10 per generation/, "default is unchanged");
+assert.equal(attachmentBudget(40, 0, overTen, "happywan").message, "", "20 assets fit HappyWan");
+assert.match(attachmentBudget(40, 0, [{ index: 1, start: 0, end: 40, count: 51 }], "happywan").message, /needs 51\. The video tools accept at most 50 per generation/);
+console.log("attachments: aliases, renamed files, upload order, the 10-asset rule and HappyWan's 50-image rule passed");

@@ -1,5 +1,5 @@
 import type { LibraryImage } from "./ImageLibrary";
-import { MAX_ATTACHMENTS, attachmentFilename, uploadOrder, withAliases, type AliasTarget } from "@/lib/factory/attachments";
+import { attachmentFilename, maxAttachments, uploadOrder, withAliases, type AliasTarget } from "@/lib/factory/attachments";
 
 export const assetUrl = (cid:string,i:LibraryImage) => "/api/factory/video-images/"+encodeURIComponent(cid)+"/"+encodeURIComponent(i.commissionId)+"/file/"+encodeURIComponent(i.id);
 const safe = (s:string) => s.replace(/[^a-zA-Z0-9_.-]+/g,"-").replace(/^\.+/,"").slice(0,100)||"asset";
@@ -21,7 +21,7 @@ export function zipBytes(files:FileEntry[]):Blob {
 }
 /** The files and texts of a download, before zipping. Ordered downloads (for a video tool) follow the attachment rules of CHG-0149. */
 export function prepareDownload(images:LibraryImage[],extras:{name:string;text:string}[],ordered:boolean,target?:AliasTarget|""){
- if(ordered&&images.length>MAX_ATTACHMENTS)throw Error(`The video tools accept at most ${MAX_ATTACHMENTS} attachments. Select ${MAX_ATTACHMENTS} or fewer.`);
+ if(ordered&&images.length>maxAttachments(target))throw Error(`The video tools accept at most ${maxAttachments(target)} attachments. Select ${maxAttachments(target)} or fewer.`);
  const filenames=images.map((i,index)=>"assets/"+(ordered?attachmentFilename(index+1,i.mime,target):safe(i.category||"Uncategorised")+"/"+assetFilename(i)));
  if(!ordered)return {filenames,manifest:images.map((i,n)=>"@"+i.name+" => "+filenames[n]+" | "+(i.description||"")).join("\n"),texts:extras};
  // Every asset reference in the prompts becomes its @ImageN alias, matching the renamed files.

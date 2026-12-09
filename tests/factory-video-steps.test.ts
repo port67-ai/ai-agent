@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { BRAND_CONTINUITY_RULES, VIDEO_SKILLS } from "../src/lib/factory/video-prompt-skills";
+import { BRAND_CONTINUITY_RULES, HAPPYWAN_PROMPT_LIMIT, VIDEO_SKILLS, happywanSettingsError, videoTargetOf } from "../src/lib/factory/video-prompt-skills";
 import { matchBeatAssets } from "../src/lib/factory/video-images";
 import { mediaInfo } from "../src/lib/factory/studio-media";
 import { ASPECT_RATIOS, clipRanges, clipHeader, parseClips, pipelineClipLength, segmentInstructions } from "../src/lib/factory/video-segments";
@@ -243,7 +243,7 @@ async function main() {
   // CHG-0146: the video production agent must be chosen; there is no default.
   const noAgent = await pipe("technical");
   assert.equal(noAgent.status, 400);
-  assert.match((await noAgent.json()).error, /Choose the video production agent, MAGI-2 or Seedance 2.5/);
+  assert.match((await noAgent.json()).error, /Choose the video production agent, MAGI-2, Seedance 2.5 or HappyWan/);
   pipeline = (await (await pipe("technical", "pipeline-generate", { videoTarget: "seedance-2.5" })).json()).plan.pipeline;
   pipeline = (await (await pipe("technical", "pipeline-accept", { revision: pipeline.technical.revision, text: pipeline.technical.text })).json()).plan.pipeline;
   assert.equal(pipeline.technical.accepted, true);
@@ -252,6 +252,19 @@ async function main() {
   override = { text: "Concise timed shots. Audio: natural sound." };
   pipeline = (await (await pipe("technical", "pipeline-generate", { videoTarget: "magi-2" })).json()).plan.pipeline;
   assert.equal(pipeline.technical.skillVersion, "magicut-v1-adapter");
+  // CHG-0151: HappyWan is the third video production agent, with its own skill and @image aliases.
+  override = { text: "Use @image1" };
+  assert.equal((await pipe("technical", "pipeline-generate", { videoTarget: "happywan" })).status, 400, "no asset is selected, so @image1 is unknown");
+  override = { text: "x".repeat(7600) };
+  const longHappy = await pipe("technical", "pipeline-generate", { videoTarget: "happywan" });
+  assert.equal(longHappy.status, 400);
+  assert.match((await longHappy.json()).error, /HappyWan prompts must be under 7,500 characters/);
+  override = { text: "SCENE\nBread on a table.\n\nCUTS\nHard cuts at 5s, 10s. Total 15 seconds.\n\nSHOTS\nSHOT 1 (0-5s)\nLocked off." };
+  pipeline = (await (await pipe("technical", "pipeline-generate", { videoTarget: "happywan" })).json()).plan.pipeline;
+  assert.equal(pipeline.technical.videoTarget, "happywan");
+  assert.equal(pipeline.technical.skillVersion, "happycut-v1-adapter");
+  assert.equal(pipeline.technical.accepted, false);
+  assert.equal((await pipe("technical", "pipeline-accept", { revision: pipeline.technical.revision, text: pipeline.technical.text, videoTarget: "magi-2" })).status, 400, "changing the agent needs a regeneration");
   pipeline = (await (await pipe("info", "pipeline-accept", { revision: pipeline.info.revision, text: info + "\nEdited" })).json()).plan.pipeline;
   assert.equal(pipeline.beats, undefined); assert.equal(pipeline.technical, undefined);
   // Segmented generation preserves independent clip outputs and rejects invalid selections.
@@ -424,3 +437,22 @@ assert.match(VIDEO_SKILLS["seedance-2.5"].instructions,/Use @img1, @img2/,"Seeda
 assert.match(VIDEO_SKILLS["magi-2"].instructions,/Use @Image1, @Image2/);
 assert.match(VIDEO_SKILLS["magi-2"].instructions,/sole visual authority for branding/);
 assert.doesNotMatch(VIDEO_SKILLS["magi-2"].instructions,/No text, no subtitles, no logos/);
+// CHG-0151: HappyWan, the third video production agent.
+assert.equal(videoTargetOf("happywan"),"happywan");
+assert.equal(videoTargetOf("magi-3"),"magi-2","MAGI-3 still maps to the MAGI-2 profile");
+assert.throws(()=>videoTargetOf("nonsense"),/Choose a supported video target/);
+assert.equal(VIDEO_SKILLS["happywan"].version,"happycut-v1-adapter");
+assert.match(VIDEO_SKILLS["happywan"].instructions,/Use @image1, @image2/,"HappyWan reads lower-case @image aliases");
+assert.match(VIDEO_SKILLS["happywan"].instructions,/never @Image1 or @img1/);
+assert.match(VIDEO_SKILLS["happywan"].instructions,/at most 50 images/);
+assert.match(VIDEO_SKILLS["happywan"].instructions,/2 to 40/);
+assert.match(VIDEO_SKILLS["happywan"].instructions,/composition reference for shot 1 only[^.]*never a start frame/,"Frames and References are separate modes");
+assert.match(VIDEO_SKILLS["happywan"].instructions,/sole visual authority for branding/);
+assert.equal(HAPPYWAN_PROMPT_LIMIT,7500);
+assert.equal(happywanSettingsError(40,"16:9"),"","40 seconds is the app cap");
+assert.equal(happywanSettingsError(2,"9:16"),"");
+assert.equal(happywanSettingsError(15,"1:1"),"");
+assert.match(happywanSettingsError(41,"16:9"),/2–40 seconds/);
+assert.match(happywanSettingsError(1,"16:9"),/2–40 seconds/);
+assert.match(happywanSettingsError(15,"4:5"),/choose another video model/);
+assert.match(happywanSettingsError(15,"2.35:1"),/16:9, 9:16, 1:1/);

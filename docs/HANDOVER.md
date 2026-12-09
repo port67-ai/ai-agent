@@ -423,3 +423,6 @@ CHG-0149, proposed and uncommitted. When you download a clip ZIP or the producti
 
 
 CHG-0150, proposed and uncommitted. With Seedance 2.5 chosen, the ZIP names the files 01-img1.png, 02-img2.jpg and the prompt says @img1, @img2; with MAGI-2 it stays 01-Image1.png and @Image1. Upload in the order shown at the top of asset-manifest.txt.
+
+
+CHG-0151, proposed and uncommitted. In Video generation, the video production agent picker now offers HappyWan as well as MAGI-2 and Seedance 2.5. HappyWan takes 2 to 40 seconds, ratios 16:9, 9:16 or 1:1, and up to 50 images. Its prompt says @image1, @image2 and the ZIP names files 01-image1.png and so on. Upload in the order shown at the top of asset-manifest.txt. Clips are still 5, 10 or 15 seconds; for anything longer choose Total duration. Changing the agent means regenerating the technical prompt, as before.

@@ -546,3 +546,5 @@ CHG-0149 (FAC-VWS-030) applies the attachment rules: at most 10 per generation, 
 
 
 CHG-0150 (FAC-VWS-030) uses @img1, @img2 for Seedance 2.5 and @Image1, @Image2 for MAGI-2, in the generated prompt, the downloaded prompt texts and the downloaded file names. Proposed and uncommitted.
+
+CHG-0151 (FAC-VWS-030, FAC-VWS-025) adds HappyWan as a third video production agent with the Happycut V1 skill: 2 to 40 seconds, 16:9, 9:16 or 1:1, up to 50 image references as @image1, @image2. Proposed and uncommitted. Not yet tried against a real HappyWan call.

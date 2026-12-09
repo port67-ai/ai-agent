@@ -161,10 +161,10 @@ export async function resolveSelection(repo: Repository, slotId: SlotId, env: En
     return { provider: "openai", model, key, source: own ? "slot" : "env" };
   }
   const inherited = slotId === "synthesis:planner" ? config.slots?.["scope:business"] : slotId === "synthesis:medium" ? config.slots?.["synthesis:formats"] : undefined;
-  const technicalRoute = slotId === "synthesis:video-shotcaller" || slotId === "synthesis:video-magicut"
+  const technicalRoute = slotId === "synthesis:video-shotcaller" || slotId === "synthesis:video-magicut" || slotId === "synthesis:video-happywan"
     ? config.slots?.["synthesis:video-technical"] : undefined;
   // Creative skills prefer Claude without changing unrelated or explicitly configured routes.
-  const creative = /^synthesis:video-(story-bible|scene-craft|voice-sheet|project-info|director-beats|technical|shotcaller|magicut)$/.test(slotId);
+  const creative = /^synthesis:video-(story-bible|scene-craft|voice-sheet|project-info|director-beats|technical|shotcaller|magicut|happywan)$/.test(slotId);
   const claudeModel = env.PORT67_CREATIVE_CLAUDE_MODEL?.trim() || (config.defaults?.synthesis?.provider === "anthropic" ? config.defaults.synthesis.model : undefined);
   if (creative && !own && !technicalRoute && env[keyNames.anthropic]?.trim() && claudeModel) {
     if (!MODEL.test(claudeModel) || !claudeModel.startsWith("claude-")) throw new Error("Choose a valid Claude model for creative skills");

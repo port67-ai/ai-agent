@@ -116,3 +116,7 @@ FAC-VWS-001/002/004/012. PRD impact: 1.55.0. Remove shared tab descriptions/stat
 
 ## CHG-0135 — Experimental Artlist MCP authentication (29 November 2026)
 FAC-VWS-025/029/030 (integration groundwork only). PRD impact: none; existing generation and approval requirements remain unchanged. Owner-only CIMD/PKCE connection, encrypted tokens, callback confirmation and read-only MCP tool discovery. No paid calls, credit balance retrieval or generation adapter enabled. PR #97; initial Factory MVP run 46310738474 passed security audit, npm test, Firestore and lint, then failed TypeScript because the test fixture omitted NODE_ENV. Documentation run 46310738537 failed because this ledger and implementation status were not updated. Corrected fixture and documentation; replacement CI pending. Artlist live acceptance, refresh issuance and deployment remain unverified. Branch feat/artlist-generation-modules.
+
+
+## CHG-0151 — HappyWan as a third video production agent (9 December 2026)
+FAC-VWS-030/025. PRD impact: none for now. Decisions: cap at 40 seconds although the model allows 45, as the product brief set; allow only 16:9, 9:16 and 1:1 because the app offers no wider ratios; carry the 7,500-character ceiling from the Seedance engine as an unverified assumption; send the opening still as a composition reference for shot 1 only, because HappyWan cannot combine Frames and References modes; number references @image1 onwards in upload order, unverified against the live model. Branch feat/happywan-video-engine.
