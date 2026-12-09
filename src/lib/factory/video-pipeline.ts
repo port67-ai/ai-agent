@@ -7,13 +7,13 @@ import type { Deps } from "./brand-intel-run";
 import { effectivePrompt } from "./agent-settings";
 import { CONTRACTS, fillPrompt } from "./agent-prompts";
 import { lockedRules, stepValues } from "./prompt-values";
-import { MAX_ATTACHMENTS, alias, aliasWord, attachmentBudget, type AliasTarget } from "./attachments";
+import { alias, aliasWord, attachmentBudget, maxAttachments, type AliasTarget } from "./attachments";
 import { meteredInvoke } from "./metered";
 import { cutShort, jsonOf } from "./audience-agent";
 import { videoContext } from "./video-steps";
 import { findPlan, planFor } from "./video-steps-commands";
 import { CREATIVE_SKILLS, TECHNICAL_SKILL_SLOTS } from "./creative-skills";
-import { BRAND_CONTINUITY_RULES, VIDEO_SKILLS, videoTargetOf } from "./video-prompt-skills";
+import { BRAND_CONTINUITY_RULES, HAPPYWAN_PROMPT_LIMIT, VIDEO_SKILLS, happywanSettingsError, videoTargetOf } from "./video-prompt-skills";
 import { imagesOf, mentions } from "./video-images";
 
 export const PIPELINE_SLOTS = { info: "synthesis:video-project-info", story:"synthesis:video-story-bible", scene:"synthesis:video-scene-craft", voice:"synthesis:video-voice-sheet", beats: "synthesis:video-director-beats", technical: "synthesis:video-technical" } as const;
@@ -42,7 +42,7 @@ function checkText(stage: PipelineStage, text: string, assets: VideoImage[], tar
     if (!text.includes("<" + tag + ">") || !text.includes("</" + tag + ">")) throw new Error("Project information must include all four labelled blocks");
   }
   if (stage === "technical") {
-    // CHG-0150: the alias the chosen model reads (@Image1 for MAGI-2, @img1 for Seedance 2.5).
+    // CHG-0150: the alias the chosen model reads (@Image1 for MAGI-2, @img1 for Seedance 2.5, @image1 for HappyWan, CHG-0151).
     const names = new Set(assets.map((_, i) => (aliasWord(target) + (i+1)).toLowerCase()));
     const unknown = mentions(text).filter(n => !names.has(n.toLowerCase()));
     if (unknown.length) throw new Error("Technical prompt uses an unselected or unknown asset: @" + unknown[0]);
@@ -91,12 +91,15 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   const assets = stage === "technical" || mediaStage
     ? selected(images, d.assetIds ?? (mediaStage ? p?.[stage]?.assetIds : previous?.assetIds) ?? []) : [];
   // CHG-0146: the producer chooses the video production agent for every technical prompt; there is no silent default.
-  if (stage === "technical" && d.action === "pipeline-generate" && d.videoTarget !== "magi-2" && d.videoTarget !== "seedance-2.5") throw new Error("Choose the video production agent, MAGI-2 or Seedance 2.5, before generating the technical prompt");
+  if (stage === "technical" && d.action === "pipeline-generate" && d.videoTarget !== "magi-2" && d.videoTarget !== "seedance-2.5" && d.videoTarget !== "happywan") throw new Error("Choose the video production agent, MAGI-2, Seedance 2.5 or HappyWan, before generating the technical prompt");
   const target = videoTargetOf(d.videoTarget ?? previous?.videoTarget);
   const skill = VIDEO_SKILLS[target];
-  // CHG-0149: at most 10 attachments per generation; the advice is to halve the clip duration.
-  if (stage === "technical" && d.action === "pipeline-generate" && assets.length > MAX_ATTACHMENTS) throw new Error(attachmentBudget(spec.duration, clipLen, [{ index: clip?.index ?? 1, start: clip?.start ?? 0, end: clip?.end ?? spec.duration, count: assets.length }]).message);
-  if (stage === "technical" && d.action === "pipeline-generate" && ((clip?clipLen:spec.duration) < 4 || (target === "magi-2" && ((clip?clipLen:spec.duration) > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("The selected video model needs at least 4 seconds; MAGI-2 is limited to 4–30 seconds and 16:9 or 9:16.");
+  // CHG-0149: at most 10 attachments per generation (50 for HappyWan, CHG-0151); the advice is to halve the clip duration.
+  if (stage === "technical" && d.action === "pipeline-generate" && assets.length > maxAttachments(target)) throw new Error(attachmentBudget(spec.duration, clipLen, [{ index: clip?.index ?? 1, start: clip?.start ?? 0, end: clip?.end ?? spec.duration, count: assets.length }], target).message);
+  // CHG-0151: HappyWan runs 2 to 40 whole seconds here (the model allows 45) and the app ratios 16:9, 9:16 and 1:1; 4:5 and 2.35:1 are not native to it.
+  const promptSeconds = clip ? clipLen : spec.duration;
+  if (stage === "technical" && d.action === "pipeline-generate" && target === "happywan" && happywanSettingsError(promptSeconds, spec.aspectRatio)) throw new Error(happywanSettingsError(promptSeconds, spec.aspectRatio));
+  if (stage === "technical" && d.action === "pipeline-generate" && target !== "happywan" && (promptSeconds < 4 || (target === "magi-2" && (promptSeconds > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("The selected video model needs at least 4 seconds; MAGI-2 is limited to 4–30 seconds and 16:9 or 9:16.");
   const slot = PIPELINE_SLOTS[stage];
   const targetSlot = TECHNICAL_SKILL_SLOTS[target];
   const targetPrompt = stage === "technical" ? await effectivePrompt(repo, targetSlot) : undefined;
@@ -133,6 +136,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     output = textOf(d.text); model = entry.model; creativeVersion = entry.skillVersion;
   }
   if (stage === "technical" && target === "magi-2" && output.length >= 15000) throw new Error("MAGI-2 prompts must be under 15,000 characters");
+  if (stage === "technical" && target === "happywan" && output.length >= HAPPYWAN_PROMPT_LIMIT) throw new Error(`HappyWan prompts must be under ${HAPPYWAN_PROMPT_LIMIT.toLocaleString("en-GB")} characters`);
   checkText(stage, output, assets, target);
   if(clip){ const header=clipHeader(clip); if(!output.startsWith(header+"\n"))throw Error("Technical output must start with "+header); parseClips(output.replace(header,"SEGMENT 01 [0-"+clipLen+"s]"),clipLen,clipLen); } else if(spec.segmented && stage==="beats") parseClips(output,spec.duration,clipLen);
   return repo.mutate(c.ws, current => {

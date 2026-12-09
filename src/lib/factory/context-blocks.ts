@@ -149,6 +149,7 @@ export const MANIFESTS: Record<AgentSlot, Manifest> = {
   "synthesis:video-technical": technical,
   "synthesis:video-shotcaller": { ...technical, note: "Formats the technical prompt for Seedance 2.5. It reads the same blocks as the technical prompt." },
   "synthesis:video-magicut": { ...technical, note: "Formats the technical prompt for MAGI-2. It reads the same blocks as the technical prompt." },
+  "synthesis:video-happywan": { ...technical, note: "Formats the technical prompt for HappyWan. It reads the same blocks as the technical prompt." },
 };
 
 export const manifestFor = (slot: string): Manifest | undefined => (MANIFESTS as Record<string, Manifest | undefined>)[slot];

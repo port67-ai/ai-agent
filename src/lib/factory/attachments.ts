@@ -6,19 +6,24 @@
 import { CLIP_LENGTHS } from "./video-segments";
 
 export const MAX_ATTACHMENTS = 10;
+// CHG-0151: HappyWan (References mode on Higgsfield) takes up to 50 reference images; the other two models keep the 10 of CHG-0149.
+export const HAPPYWAN_MAX_IMAGES = 50;
+export type AliasTarget = "seedance-2.5" | "magi-2" | "happywan";
+/** The attachment limit of the chosen video model. */
+export const maxAttachments = (target?: AliasTarget | "") => (target === "happywan" ? HAPPYWAN_MAX_IMAGES : MAX_ATTACHMENTS);
 // CHG-0150: each video model has its own reference word. Seedance 2.5 reads @img1, @img2; MAGI-2 reads @Image1, @Image2.
-export type AliasTarget = "seedance-2.5" | "magi-2";
-export const aliasWord = (target?: AliasTarget | "") => (target === "seedance-2.5" ? "img" : "Image");
+// CHG-0151: HappyWan reads @image1, @image2 (lower case).
+export const aliasWord = (target?: AliasTarget | "") => (target === "seedance-2.5" ? "img" : target === "happywan" ? "image" : "Image");
 export const alias = (n: number, target?: AliasTarget | "") => `@${aliasWord(target)}${n}`;
 const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4" };
-/** The downloaded file for attachment n: sorts in upload order and carries the alias, e.g. 01-Image1.png, or 01-img1.png for Seedance. */
+/** The downloaded file for attachment n: sorts in upload order and carries the alias, e.g. 01-Image1.png, 01-img1.png for Seedance or 01-image1.png for HappyWan. */
 export const attachmentFilename = (n: number, mime: string, target?: AliasTarget | "") => `${String(n).padStart(2, "0")}-${aliasWord(target)}${n}.${EXT[mime] || mime.split("/")[1] || "bin"}`;
 
 type Named = { name: string; title?: string };
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Rewrite every reference to a selected asset into the chosen model's alias (@Image2 for MAGI-2, @img2 for Seedance 2.5):
+ * Rewrite every reference to a selected asset into the chosen model's alias (@Image2 for MAGI-2, @img2 for Seedance 2.5, @image2 for HappyWan):
  * @name, @Full Title, the markdown form @[Title](x), and either model's alias or a loose spelling of it (@image 2, @Image_2, @img2).
  * Returns any @ reference left unresolved.
  */
@@ -50,7 +55,7 @@ export function withAliases(text: string, assets: Named[], target?: AliasTarget 
 /** The upload instructions written into every ordered download. */
 export function uploadOrder(assets: (Named & { mime: string; description?: string })[], target?: AliasTarget | ""): string {
   return [
-    `UPLOAD ORDER: upload these ${assets.length} file${assets.length === 1 ? "" : "s"} to the video tool in exactly this order. The prompt refers to them as ${alias(1, target)}, ${alias(2, target)} and so on${target === "seedance-2.5" ? " (Seedance 2.5 format)" : target === "magi-2" ? " (MAGI-2 format)" : ""}. Maximum ${MAX_ATTACHMENTS}.`,
+    `UPLOAD ORDER: upload these ${assets.length} file${assets.length === 1 ? "" : "s"} to the video tool in exactly this order. The prompt refers to them as ${alias(1, target)}, ${alias(2, target)} and so on${target === "seedance-2.5" ? " (Seedance 2.5 format)" : target === "magi-2" ? " (MAGI-2 format)" : target === "happywan" ? " (HappyWan format)" : ""}. Maximum ${maxAttachments(target)}.`,
     ...assets.map((a, i) => `${i + 1}. ${attachmentFilename(i + 1, a.mime, target)} = ${alias(i + 1, target)} = @${a.name}${a.title && a.title !== a.name ? ` (${a.title})` : ""}${a.description ? ` | ${a.description}` : ""}`),
   ].join("\n");
 }
@@ -63,16 +68,17 @@ export function halvedClipLength(duration: number, clip: number): number | 0 {
 
 export type BudgetIssue = { index: number; start: number; end: number; count: number };
 /**
- * Check each clip (or the whole video, when it is one prompt) against the 10-attachment limit.
+ * Check each clip (or the whole video, when it is one prompt) against the chosen model's attachment limit (10, or 50 for HappyWan).
  * Returns the clips over the limit and the advice. Shortening the clips is advised only here.
  */
-export function attachmentBudget(duration: number, clip: number, perClip: BudgetIssue[]): { over: BudgetIssue[]; message: string } {
-  const over = perClip.filter((c) => c.count > MAX_ATTACHMENTS);
+export function attachmentBudget(duration: number, clip: number, perClip: BudgetIssue[], target?: AliasTarget | ""): { over: BudgetIssue[]; message: string } {
+  const limit = maxAttachments(target);
+  const over = perClip.filter((c) => c.count > limit);
   if (!over.length) return { over, message: "" };
   const where = over.map((c) => `${clip ? `clip ${c.index} (${c.start}–${c.end}s)` : "the video"} needs ${c.count}`).join("; ");
   const half = halvedClipLength(duration, clip);
   const advice = half
     ? `Best option: halve the clip duration to ${half}-second clips so each clip needs fewer assets, then regenerate Project information and the director beats.`
     : "The clips cannot be shortened further. Reduce the assets in that clip, for example by combining them into one reference sheet.";
-  return { over, message: `Too many assets: ${where}. The video tools accept at most ${MAX_ATTACHMENTS} per generation. ${advice}` };
+  return { over, message: `Too many assets: ${where}. The video tools accept at most ${limit} per generation. ${advice}` };
 }

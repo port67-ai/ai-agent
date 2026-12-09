@@ -29,6 +29,7 @@ const PURPOSE: Record<string, { capability: string; purpose: string }> = {
   "synthesis:video-voice-sheet": { capability: "", purpose: "Plans character voice references from approved creative context." },
   "synthesis:video-shotcaller": { capability: "", purpose: "Formats technical prompts for Seedance 2.5." },
   "synthesis:video-magicut": { capability: "", purpose: "Formats technical prompts for MAGI-2." },
+  "synthesis:video-happywan": { capability: "", purpose: "Formats technical prompts for HappyWan." },
   "synthesis:video-technical": { capability: "", purpose: "Produces a technical video prompt from approved beats and selected project assets for producer approval." },
   "synthesis:video-prompts": { capability: "", purpose: "Video steps, Video generation: writes a generation prompt for each shot from the script, sheets and references, ready to copy into the video model." },
   "synthesis:intended-audience": { capability: "", purpose: "Generate from AI on a project's audience input: reads the customer's Brand Intelligence dossier and the project's answers (no web search) and drafts who buys, uses and influences, motivations, words, put-offs and the intended reach. A producer reviews and saves." },
