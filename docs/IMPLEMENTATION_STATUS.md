@@ -559,3 +559,5 @@ CHG-0151 (FAC-VWS-030, FAC-VWS-025) adds HappyWan as a third video production ag
 | BL-010 | Implemented for manual image exports | Approved ShotSpec and ordered generic still images use existing model adapters. Dedicated video/depth/mask/endpoint conditioning and live provider acceptance remain open. |
 
 Approved Blender assets can be reused within a project or explicitly shared within the same customer. Producers can approve actual generated ending frames for dependent clips; the existing manual adapters include those as generic image attachments.
+
+CHG-0153 clears the dependency audit locally with upstream patched packages. The live Blender, Claude MCP and Firebase Storage acceptance status is unchanged.

@@ -1025,3 +1025,7 @@ FAC-VWS-030, FAC-VWS-025. Proposed, uncommitted, branch feat/happywan-video-engi
 Codex, feature/blender-spatial-control, base a68ec35. BL-001–BL-012 and FAC-VWS-025/029/030. PRD impact: 1.56.0 adds approved optional previsualisation, deterministic Claude instructions, durable handoff and reconciliation, private production files and model-specific prompt/reference export. Enables producers to preserve external creative work and explicitly approve changes. See TESTING.md for checks. Branch implementation, pending review and live acceptance.
 
 The same PR adds a project-scoped Blender asset registry, explicit reuse within one customer, and durable accepted ending frames for dependent technical ZIPs.
+
+## CHG-0153 — Clear the dependency audit on the Blender branch (10 December 2026)
+
+Codex, feature/blender-spatial-control, base 2f0c31d, PR #113. BL-001–BL-012 release verification. PRD impact: none, because the lockfile refresh changes transitive dependencies only. npm audit fix now resolves patched fast-xml-parser 5.12.1 and websocket-driver 0.8.3 with their dependency updates. npm run audit:security reports zero vulnerabilities locally. GitHub reruns the existing security gate and downstream checks on push.
