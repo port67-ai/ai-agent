@@ -1034,3 +1034,13 @@ FAC-VWS-030. Proposed, uncommitted, branch feat/happydirector-happycut (same bra
 ## CHG-0154 — Security audit: update lock file for websocket-driver and fast-xml-parser (10 December 2026)
 
 Proposed, uncommitted, branch fix/npm-audit-lockfile, base main at a73e052. `npm audit fix` updates package-lock.json only: websocket-driver 0.7.5 to 0.8.3 (critical advisories, reached through firebase and faye-websocket), fast-xml-parser 5.12.0 to 5.12.1 (moderate), plus three small related bumps (a package at 1.3.1 to 1.3.2, 0.1.4 to 0.3.0 and 0.3.0 to 0.3.1). Reason: the Factory MVP workflow failed at `npm run audit:security` on main before any test ran, from PR #111 onwards. PRD impact: none; no product behaviour changes. Evidence: `npm run audit:security` reports 0 vulnerabilities; type check passes; `npm run test:factory` passes in the sandbox (exit 0). Limitations: package.json is unchanged; websocket-driver is a minor-version jump under firebase 12.19.0, so check realtime database features once deployed.
+
+## CHG-0155 — Blender-assisted technical generation (9 December 2026)
+
+Codex, feature/blender-spatial-control, base a68ec35. BL-001–BL-012 and FAC-VWS-025/029/030. PRD impact: 1.56.0 adds approved optional previsualisation, deterministic Claude instructions, durable handoff and reconciliation, private production files and model-specific prompt/reference export. Enables producers to preserve external creative work and explicitly approve changes. See TESTING.md for checks. Branch implementation, pending review and live acceptance.
+
+The same PR adds a project-scoped Blender asset registry, explicit reuse within one customer, and durable accepted ending frames for dependent technical ZIPs.
+
+## CHG-0156 — Clear the dependency audit on the Blender branch (10 December 2026)
+
+Codex, feature/blender-spatial-control, base 2f0c31d, PR #113. BL-001–BL-012 release verification. PRD impact: none, because the lockfile refresh changes transitive dependencies only. npm audit fix now resolves patched fast-xml-parser 5.12.1 and websocket-driver 0.8.3 with their dependency updates. npm run audit:security reports zero vulnerabilities locally. GitHub reruns the existing security gate and downstream checks on push.

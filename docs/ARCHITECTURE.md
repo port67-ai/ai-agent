@@ -63,3 +63,7 @@ Routes `video/:customerId/:commissionId/:generation` (video-steps-api.ts, hooked
 
 ## CHG-0116: Project image library
 Routes `video-images/:customerId/:commissionId[...]` (video-images-api.ts, hooked in service.ts; the upload route is a raw body like brand purpose uploads). Pure rules (type sniffing, names, limits, @mention handling) in video-images.ts; private bytes in video-image-store.ts. UI: ImageLibrary.tsx (container and ImageLibraryView) shown on the Characters, locations and props page.
+
+## Blender previsualisation in the video workspace
+
+BL-001–BL-012 extend the existing VideoPlan and its Technical Generation stage. The producer-only Video Steps API builds a deterministic prompt from accepted plan data. The existing repository transaction records export, checkpoint, return and approval. Private file storage holds returned assets under the customer and commission path. The technical prompt agent reads the reconciled ShotSpec and ordered image references after approval. Rendering stays in the external video tool. See [Blender feature specification](BLENDER_PRODUCTION.md).

@@ -128,3 +128,7 @@ FAC-VWS-030/025. PRD impact: none. Decisions: use the owner's tested Happydirect
 
 ## CHG-0153 — Choose the agent at the technical prompt, advise at Project information (10 December 2026)
 FAC-VWS-030. PRD impact: none. Decision: keep the video production agent choice at the technical generation prompt, because the story bible, scenes, voice and beats are model-agnostic and a choice made earlier would force regeneration of every later stage when changed. Add a read-only fit line at Project information, because duration, clip length and ratio already decide which agents are possible. Revisit if beats written for one long take prove materially different from beats written for clips; the answer would then be an explicit long-take setting, not an earlier agent lock.
+
+## PRODUCT-025 — Manual Blender and Claude round trip (CHG-0155)
+
+Approved by the owner in BL-001–BL-012. Use accepted creative stages as the source for a deterministic, versioned Claude prompt. Keep Blender and MCP in the producer's Claude session. Store versioned return metadata in the existing repository and files in private object storage. Apply approved revisions through the existing technical prompt path. The verified application contract for reference consumption is the ordered manual image export.

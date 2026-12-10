@@ -90,7 +90,7 @@ import { handleBrandIntel, isBrandIntelRoute } from "./brand-intel-api";
 import { handleAgentSettings, isAgentSettingsRoute } from "./agent-settings-api";
 import { handleArtlist } from "./artlist-api";
 import { handleWorkflowOverview } from "./workflow-overview-api";
-import { handleVideo, isVideoRoute, isVoiceReferenceUpload } from "./video-steps-api";
+import { handleVideo, isVideoRoute, isVoiceReferenceUpload, isBlenderFileUpload } from "./video-steps-api";
 import { handleVideoImages, isVideoImageRoute, isVideoImageUpload } from "./video-images-api";
 const json = (data: unknown, status = 200) =>
   Response.json(data, {
@@ -517,7 +517,7 @@ export async function handleFactory(
     await loadApprovalMode(repository);
     // Studio uploads carry the raw file as the request body; every other POST is a small JSON body.
     const upload = request.method === "POST" && path.length === 4 && path[0] === "projects" && path[2] === "studio" && path[3] === "upload";
-    const customerUpload = isCustomerUpload(request, path) || isVideoImageUpload(request, path) || isVoiceReferenceUpload(request, path);
+    const customerUpload = isCustomerUpload(request, path) || isVideoImageUpload(request, path) || isVoiceReferenceUpload(request, path) || isBlenderFileUpload(request, path);
     const data = request.method === "POST" && !upload && !customerUpload ? await body(request) : {};
     const visitorName = "port67_factory_visitor";
     const visitor = readSession(cookie(request, visitorName), sessionKey());

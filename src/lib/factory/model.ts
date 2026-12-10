@@ -548,11 +548,12 @@ export type VideoPrompts = { overall: string; shots: { shot: number; prompt: str
 export type CreativeStage = "story" | "scene" | "voice";
 export type PipelineStage = "info" | CreativeStage | "beats" | "technical";
 export type VideoTarget = "seedance-2.5" | "magi-2" | "happywan";
-export type PipelineEntry = { videoTarget?: VideoTarget | "magi-3"; skillVersion?: string; text: string; accepted: boolean; revision: string; generatedAt: string; by: string; model: string; assetIds?: string[]; assetNames?: string[] };
+export type PipelineEntry = { blenderHandoffId?: string; blenderReturnRevision?: number; videoTarget?: VideoTarget | "magi-3"; skillVersion?: string; text: string; accepted: boolean; revision: string; generatedAt: string; by: string; model: string; assetIds?: string[]; assetNames?: string[] };
 export type VideoPipeline = { segmented?: boolean; /** CHG-0148: clip length in seconds when segmented (5 if missing). */ clipSeconds?: 5 | 10 | 15; duration: number; aspectRatio: string; sourceKey: string; info?: PipelineEntry; story?: PipelineEntry; scene?: PipelineEntry; voice?: PipelineEntry; beats?: PipelineEntry; technical?: PipelineEntry; technicalClips?: Record<string, PipelineEntry> };
 export type SavedVoiceReference = { id: string; revision: string; seconds: number; savedAt: string; savedBy: string };
 export type VideoPlan = {
   voiceReference?: SavedVoiceReference;
+  blender?: import("./blender-handoff").BlenderProduction;
   pipeline?: VideoPipeline;
   id: string; commissionId: string; generation: Generation;
   references: VideoReference[]; referenceSummary?: string;

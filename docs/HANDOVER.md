@@ -435,3 +435,11 @@ CHG-0153, proposed and uncommitted. Under Production settings, a line now lists 
 
 
 CHG-0154, proposed and uncommitted. Lock file only: updates two packages so the Factory MVP security audit stops failing. No change for users. If realtime database features misbehave after deploy, this is the first thing to check.
+
+## CHG-0155 — Blender-assisted technical generation
+
+Branch `feature/blender-spatial-control` based on `a68ec35433a85b8b8fb24b108423087adf72bab2`. BL-001–BL-012, PRD 1.56.0. Open Video generation → Technical generation prompt → Blender spatial control. Use approved beats, generate and export a Claude prompt, then import the manifest and files. Review continuity and approve; the existing technical prompt generator consumes the approved ShotSpec and supported image references. See [feature specification](BLENDER_PRODUCTION.md) and [test evidence](TESTING.md). For live acceptance, use the producer's configured Claude MCP session and a rights-cleared fictional project. Check private Firebase Storage access and exported ZIPs before production use.
+
+PR #113 includes project asset reuse with explicit same-customer sharing and accepted generated ending frames for dependent clips. Frame approval is bound to the exact accepted technical prompt and requires the actual output image supplied by the producer.
+
+10 December 2026, CHG-0156 on feature/blender-spatial-control, base 2f0c31d. Upstream transitive patches are available and locally pass npm run audit:security. Review PR #113 checks and use a test project for the live Claude MCP, Blender and Firebase Storage round trip.

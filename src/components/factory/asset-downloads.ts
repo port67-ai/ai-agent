@@ -1,7 +1,7 @@
 import type { LibraryImage } from "./ImageLibrary";
 import { attachmentFilename, maxAttachments, uploadOrder, withAliases, type AliasTarget } from "@/lib/factory/attachments";
 
-export const assetUrl = (cid:string,i:LibraryImage) => "/api/factory/video-images/"+encodeURIComponent(cid)+"/"+encodeURIComponent(i.commissionId)+"/file/"+encodeURIComponent(i.id);
+export const assetUrl = (cid:string,i:LibraryImage) => i.downloadUrl ?? "/api/factory/video-images/"+encodeURIComponent(cid)+"/"+encodeURIComponent(i.commissionId)+"/file/"+encodeURIComponent(i.id);
 const safe = (s:string) => s.replace(/[^a-zA-Z0-9_.-]+/g,"-").replace(/^\.+/,"").slice(0,100)||"asset";
 export const assetFilename = (i:LibraryImage) => safe(i.name)+"."+(i.mime==="image/jpeg"?"jpg":i.mime.split("/")[1]);
 export function downloadText(name:string,text:string) { saveBlob(name,new Blob([text],{type:"text/plain;charset=utf-8"})); }

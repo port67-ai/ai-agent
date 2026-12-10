@@ -554,3 +554,16 @@ CHG-0152 (FAC-VWS-030, FAC-VWS-025) replaces Happycut V1 with Happycut V2, the H
 CHG-0153 (FAC-VWS-030) shows on Project information which video agents fit the duration, clip length and ratio chosen. Advice only; the agent is still chosen at the technical prompt. Proposed and uncommitted.
 
 CHG-0154 updates package-lock.json so the security audit passes (websocket-driver, fast-xml-parser). No product change. Proposed and uncommitted.
+
+## Blender-assisted previsualisation (CHG-0155)
+
+| Requirements | Delivery | Evidence and limits |
+| --- | --- | --- |
+| BL-001, BL-002, BL-003, BL-004 | Implemented | Technical Generation UI and deterministic prompt compiled from approved project stages and adjoining beats. |
+| BL-005, BL-006, BL-007, BL-011 | Implemented | Durable handoff statuses and checkpoint notes, reminders, return revisions and missing-output recovery. |
+| BL-008, BL-009, BL-012 | Implemented | Scoped manifest imports and private inert files, explicit approval, stale source guard and retained revisions. |
+| BL-010 | Implemented for manual image exports | Approved ShotSpec and ordered generic still images use existing model adapters. Dedicated video/depth/mask/endpoint conditioning and live provider acceptance remain open. |
+
+Approved Blender assets can be reused within a project or explicitly shared within the same customer. Producers can approve actual generated ending frames for dependent clips; the existing manual adapters include those as generic image attachments.
+
+CHG-0156 clears the dependency audit locally with upstream patched packages. The live Blender, Claude MCP and Firebase Storage acceptance status is unchanged.
