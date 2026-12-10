@@ -7,7 +7,7 @@ import { VIDEO_SKILLS } from "@/lib/factory/video-prompt-skills";
 export const VIDEO_AGENTS: { id: VideoTarget; name: string; skill: string; limits: string }[] = [
   { id: "magi-2", name: "MAGI-2", skill: "Magicut V1", limits: "4 to 30 seconds, 16:9 or 9:16, up to 10 image references" },
   { id: "seedance-2.5", name: "Seedance 2.5", skill: "Shotcaller V2", limits: "4 seconds or longer, up to 9 image references" },
-  { id: "happywan", name: "HappyWan", skill: "Happycut V1", limits: "2 to 40 seconds, 16:9, 9:16 or 1:1, up to 50 image references, native audio" },
+  { id: "happywan", name: "HappyWan", skill: "Happycut V2", limits: "2 to 45 seconds, 16:9, 9:16 or 1:1, up to 50 image references, native audio" },
 ];
 /** The saved target if there is one; otherwise nothing is chosen. */
 export const savedTarget = (v: unknown): VideoTarget | "" => (v === "magi-2" || v === "seedance-2.5" || v === "happywan" ? v : "");

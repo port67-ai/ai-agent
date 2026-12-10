@@ -74,8 +74,8 @@ assert.match(none, /Seedance 2\.5/);
 assert.match(none, /Choose MAGI-2, Seedance 2\.5 or HappyWan to continue\./);
 // CHG-0151: HappyWan is the third choice, with its own skill and limits.
 assert.match(none, /HappyWan/);
-assert.match(none, /Happycut V1 · happycut-v1-adapter/);
-assert.match(none, /2 to 40 seconds, 16:9, 9:16 or 1:1, up to 50 image references, native audio/);
+assert.match(none, /Happycut V2 · happycut-v2-happydirector/);
+assert.match(none, /2 to 45 seconds, 16:9, 9:16 or 1:1, up to 50 image references, native audio/);
 const happy = renderToStaticMarkup(<VideoAgentPicker value="happywan" onChange={() => {}} />);
 assert.match(happy, /aria-checked="true" class="w-agentpick-option selected"/);
 assert.equal((happy.match(/aria-checked="true"/g) || []).length, 1, "only HappyWan is selected");
@@ -97,4 +97,13 @@ assert.match(ten, /<select aria-label="Aspect ratio">/);
 for (const [r, best] of [["16:9", "Landscape: YouTube videos, presentations"], ["9:16", "Vertical: Stories, Reels, TikTok, YouTube Shorts"], ["1:1", "Square: Profile avatars, grid social feeds"], ["4:5", "Portrait: Vertical feed posts, such as Instagram portrait"], ["2.35:1", "Ultra-wide: Film and cinema"]])
   assert.match(ten, new RegExp(`<option value="${r.replace(".", "\\.")}"[^>]*>${r.replace(".", "\\.")} ${best}</option>`), r);
 assert.match(ten, /<option value="9:16" selected="">/);
+// CHG-0153: Project information advises which video agents fit the settings; the agent is still chosen at the technical prompt.
+const fit45 = ps(45, 0, "16:9");
+assert.match(fit45, /data-testid="engine-fit">Video agents that fit: HappyWan, Seedance 2\./);
+assert.match(fit45, /MAGI-2 takes 4 to 30 seconds per prompt, and a single prompt here are 45\./);
+assert.match(fit45, /You choose the agent at the technical prompt\./);
+assert.match(ps(30, 10, "4:5"), /Video agents that fit: Seedance 2\.5\. HappyWan takes 16:9, 9:16, 1:1 only\. MAGI-2 takes 16:9 or 9:16 only\./);
+assert.match(ps(30, 10, "16:9"), /To use HappyWan(?:'|&#x27;)s single long prompt, choose Total duration \(one prompt\)\./);
+assert.doesNotMatch(ps(45, 0, "16:9"), /single long prompt/);
+assert.doesNotMatch(ps(25, 10), /engine-fit/, "invalid settings show only the fix");
 console.log("video-steps-ui: all assertions passed");
