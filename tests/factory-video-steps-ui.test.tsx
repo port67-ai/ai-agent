@@ -74,8 +74,8 @@ assert.match(none, /Seedance 2\.5/);
 assert.match(none, /Choose MAGI-2, Seedance 2\.5 or HappyWan to continue\./);
 // CHG-0151: HappyWan is the third choice, with its own skill and limits.
 assert.match(none, /HappyWan/);
-assert.match(none, /Happycut V1 · happycut-v1-adapter/);
-assert.match(none, /2 to 40 seconds, 16:9, 9:16 or 1:1, up to 50 image references, native audio/);
+assert.match(none, /Happycut V2 · happycut-v2-happydirector/);
+assert.match(none, /2 to 45 seconds, 16:9, 9:16 or 1:1, up to 50 image references, native audio/);
 const happy = renderToStaticMarkup(<VideoAgentPicker value="happywan" onChange={() => {}} />);
 assert.match(happy, /aria-checked="true" class="w-agentpick-option selected"/);
 assert.equal((happy.match(/aria-checked="true"/g) || []).length, 1, "only HappyWan is selected");

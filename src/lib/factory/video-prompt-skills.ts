@@ -11,11 +11,14 @@ export const VIDEO_SKILLS: Record<VideoTarget,{version:string; instructions:stri
   "magi-2": { ...MAGICUT, instructions: MAGICUT.instructions + "\nUse @Image1, @Image2 and subsequent numbered aliases from the selected attachment map. " + BRAND_CONTINUITY_RULES },
   "happywan": { ...HAPPYCUT, instructions: HAPPYCUT.instructions + "\nUse @image1, @image2 and subsequent numbered aliases from the selected attachment map (HappyWan format; lower case, never @Image1 or @img1). In a clip, the clip contract's header and OPENING, CLOSING and TRANSITION lines come first; shot times inside the HappyWan prompt are relative to that clip. " + BRAND_CONTINUITY_RULES },
 };
-/** HappyWan publishes no prompt length limit; 7,500 characters is the owner's engine ceiling carried over from the Seedance prompt engine, not a documented limit. */
-export const HAPPYWAN_PROMPT_LIMIT = 7500;
-/** HappyWan clips run 2 to 45 seconds on the model; this app caps a prompt at 40. */
+/** HappyWan prompt cap on Higgsfield is 20,000 characters (Happydirector v1). Higgsfield expands each @imageN tag on paste by about 12 characters, so the count includes that. */
+export const HAPPYWAN_PROMPT_LIMIT = 20000;
+export const HAPPYWAN_TAG_EXPANSION = 12;
+/** Characters HappyWan will count for this prompt once Higgsfield has expanded its @imageN tags. */
+export const happywanPromptLength = (text: string): number => text.length + HAPPYWAN_TAG_EXPANSION * (text.match(/@image\d+/g) || []).length;
+/** HappyWan clips run 2 to 45 seconds in one prompt. */
 export const HAPPYWAN_MIN_SECONDS = 2;
-export const HAPPYWAN_MAX_SECONDS = 40;
+export const HAPPYWAN_MAX_SECONDS = 45;
 /** Aspect ratios the app offers that HappyWan supports natively (it also has 21:9, 4:3 and 3:4, which the app does not offer). */
 export const HAPPYWAN_RATIOS = ["16:9", "9:16", "1:1"];
 /** The reason a prompt of this length and ratio cannot go to HappyWan, or an empty string. Pure, so the server and the tests share it. */
