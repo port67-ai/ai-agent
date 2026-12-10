@@ -552,3 +552,5 @@ CHG-0151 (FAC-VWS-030, FAC-VWS-025) adds HappyWan as a third video production ag
 CHG-0152 (FAC-VWS-030, FAC-VWS-025) replaces Happycut V1 with Happycut V2, the Happydirector skill adapted to the pipeline: locks, per-shot camera and first frame, closing negatives, 2 to 45 seconds, under 20,000 characters including tag expansion. Proposed and uncommitted. Not yet tried against HappyWan.
 
 CHG-0153 (FAC-VWS-030) shows on Project information which video agents fit the duration, clip length and ratio chosen. Advice only; the agent is still chosen at the technical prompt. Proposed and uncommitted.
+
+CHG-0154 updates package-lock.json so the security audit passes (websocket-driver, fast-xml-parser). No product change. Proposed and uncommitted.

@@ -432,3 +432,6 @@ CHG-0152, proposed and uncommitted. HappyWan now uses Happycut V2, built on the 
 
 
 CHG-0153, proposed and uncommitted. Under Production settings, a line now lists which video agents (HappyWan, Seedance 2.5, MAGI-2) fit your duration, clip length and ratio, and says why one does not. It only advises. You still pick the agent at the technical prompt. For HappyWan's long single prompt (up to 45 seconds) choose Total duration (one prompt).
+
+
+CHG-0154, proposed and uncommitted. Lock file only: updates two packages so the Factory MVP security audit stops failing. No change for users. If realtime database features misbehave after deploy, this is the first thing to check.
