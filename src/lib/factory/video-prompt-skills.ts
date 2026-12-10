@@ -26,6 +26,20 @@ export const happywanSettingsError = (seconds: number, aspectRatio: string): str
   seconds < HAPPYWAN_MIN_SECONDS || seconds > HAPPYWAN_MAX_SECONDS || !HAPPYWAN_RATIOS.includes(aspectRatio)
     ? `HappyWan is limited to ${HAPPYWAN_MIN_SECONDS}–${HAPPYWAN_MAX_SECONDS} seconds per prompt and the ratios ${HAPPYWAN_RATIOS.join(", ")}. For a longer video choose clips; for 4:5 or 2.35:1 choose another video model.`
     : "";
+/** CHG-0153: which video production agents can take these production settings, so Project information can advise before the agent is chosen at the technical prompt. Mirrors the checks in video-pipeline.ts. */
+export type EngineFit = { target: VideoTarget; name: string; fits: boolean; reason: string };
+export const videoEngineFit = (duration: number, clip: number, aspectRatio: string): EngineFit[] => {
+  const seconds = clip || duration;
+  const unit = clip ? "clips" : "a single prompt";
+  const seedance = seconds < 4 ? `needs ${unit} of at least 4 seconds` : "";
+  const magi = seconds < 4 || seconds > 30 ? `takes 4 to 30 seconds per prompt, and ${unit} here are ${seconds}` : !["16:9", "9:16"].includes(aspectRatio) ? "takes 16:9 or 9:16 only" : "";
+  const happy = seconds < HAPPYWAN_MIN_SECONDS || seconds > HAPPYWAN_MAX_SECONDS ? `takes ${HAPPYWAN_MIN_SECONDS} to ${HAPPYWAN_MAX_SECONDS} seconds per prompt, and ${unit} here are ${seconds}` : !HAPPYWAN_RATIOS.includes(aspectRatio) ? `takes ${HAPPYWAN_RATIOS.join(", ")} only` : "";
+  return [
+    { target: "happywan", name: "HappyWan", fits: !happy, reason: happy },
+    { target: "seedance-2.5", name: "Seedance 2.5", fits: !seedance, reason: seedance },
+    { target: "magi-2", name: "MAGI-2", fits: !magi, reason: magi },
+  ];
+};
 export const videoTargetOf = (v: unknown): VideoTarget => {
   if (v === undefined || v === "seedance-2.5") return "seedance-2.5";
   if (v === "magi-2" || v === "magi-3") return "magi-2";

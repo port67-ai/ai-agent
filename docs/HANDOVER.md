@@ -429,3 +429,6 @@ CHG-0151, proposed and uncommitted. In Video generation, the video production ag
 
 
 CHG-0152, proposed and uncommitted. HappyWan now uses Happycut V2, built on the Happydirector skill. Its prompts carry a reference legend, hard locks, a camera position and first frame for every shot, and a closing list headed IF ANY OF THE BELOW HAPPENS, THE SCENE IS WRONG. HappyWan runs 2 to 45 seconds. If a technical prompt was made with the earlier HappyWan skill, regenerate it. When a render comes back wrong, send the video and the errors go into that closing list.
+
+
+CHG-0153, proposed and uncommitted. Under Production settings, a line now lists which video agents (HappyWan, Seedance 2.5, MAGI-2) fit your duration, clip length and ratio, and says why one does not. It only advises. You still pick the agent at the technical prompt. For HappyWan's long single prompt (up to 45 seconds) choose Total duration (one prompt).

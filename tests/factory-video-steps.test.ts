@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { BRAND_CONTINUITY_RULES, HAPPYWAN_PROMPT_LIMIT, VIDEO_SKILLS, happywanPromptLength, happywanSettingsError, videoTargetOf } from "../src/lib/factory/video-prompt-skills";
+import { BRAND_CONTINUITY_RULES, HAPPYWAN_PROMPT_LIMIT, VIDEO_SKILLS, happywanPromptLength, happywanSettingsError, videoEngineFit, videoTargetOf } from "../src/lib/factory/video-prompt-skills";
 import { matchBeatAssets } from "../src/lib/factory/video-images";
 import { mediaInfo } from "../src/lib/factory/studio-media";
 import { ASPECT_RATIOS, clipRanges, clipHeader, parseClips, pipelineClipLength, segmentInstructions } from "../src/lib/factory/video-segments";
@@ -462,4 +462,12 @@ assert.equal(happywanSettingsError(15,"1:1"),"");
 assert.match(happywanSettingsError(46,"16:9"),/2–45 seconds/);
 assert.match(happywanSettingsError(1,"16:9"),/2–45 seconds/);
 assert.match(happywanSettingsError(15,"4:5"),/choose another video model/);
+// CHG-0153: the fit advice mirrors the server checks.
+const names=(d:number,c:number,r:string)=>videoEngineFit(d,c,r).filter(f=>f.fits).map(f=>f.name).join(",");
+assert.equal(names(45,0,"16:9"),"HappyWan,Seedance 2.5","45 seconds as one prompt: not MAGI-2");
+assert.equal(names(30,10,"16:9"),"HappyWan,Seedance 2.5,MAGI-2");
+assert.equal(names(30,10,"4:5"),"Seedance 2.5","4:5 fits neither HappyWan nor MAGI-2");
+assert.equal(names(60,0,"16:9"),"Seedance 2.5","60 seconds as one prompt exceeds HappyWan and MAGI-2");
+assert.equal(names(3,0,"16:9"),"HappyWan","under 4 seconds only HappyWan");
+assert.match(videoEngineFit(45,0,"16:9").find(f=>f.target==="magi-2")!.reason,/4 to 30 seconds/);
 assert.match(happywanSettingsError(15,"2.35:1"),/16:9, 9:16, 1:1/);

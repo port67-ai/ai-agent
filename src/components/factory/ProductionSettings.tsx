@@ -1,5 +1,6 @@
 "use client";
 import { ASPECT_RATIOS, CLIP_LENGTHS, clipRanges } from "@/lib/factory/video-segments";
+import { HAPPYWAN_MAX_SECONDS, videoEngineFit } from "@/lib/factory/video-prompt-skills";
 
 // Production settings for Project information (CHG-0148): total duration, clip length and aspect ratio in one compact row of fields,
 // with one line underneath confirming the clips or explaining what to fix.
@@ -13,6 +14,10 @@ export function ProductionSettings({ duration, clip, aspectRatio, disabled, onDu
 }) {
   const valid = validSettings(duration, clip);
   const ratio = ASPECT_RATIOS.find((a) => a.ratio === aspectRatio);
+  const fit = valid ? videoEngineFit(duration, clip, aspectRatio) : [];
+  const fits = fit.filter((f) => f.fits).map((f) => f.name);
+  const misses = fit.filter((f) => !f.fits);
+  const longTake = valid && !!clip && duration > clip && duration <= HAPPYWAN_MAX_SECONDS && videoEngineFit(duration, 0, aspectRatio)[0].fits;
   return (
     <div className="w-prodset">
       <div className="w-prodset-row">
@@ -30,6 +35,7 @@ export function ProductionSettings({ duration, clip, aspectRatio, disabled, onDu
       </div>
       {!valid ? <p className="f-small" role="alert">{clip ? `${clip}-second clips need a total duration divisible by ${clip}, from ${clip} to 120 seconds.` : "Choose a whole number of seconds from 3 to 120."}</p>
         : <p className="f-small">{clip ? `${duration / clip} clip${duration / clip === 1 ? "" : "s"}: ${clipRanges(duration, clip).map((r) => `${r.start}–${r.end}s`).join(" · ")}` : `One prompt for the full ${duration} seconds`}{ratio ? `. ${ratio.ratio} ${ratio.name}, best for ${ratio.best}.` : "."}</p>}
+      {valid && <p className="f-small" data-testid="engine-fit">{fits.length ? `Video agents that fit: ${fits.join(", ")}.` : "No video agent fits these settings."}{misses.map((m) => ` ${m.name} ${m.reason}.`).join("")}{longTake ? ` To use HappyWan's single long prompt, choose Total duration (one prompt).` : ""} You choose the agent at the technical prompt.</p>}
     </div>
   );
 }
