@@ -121,6 +121,14 @@ FAC-VWS-025/029/030 (integration groundwork only). PRD impact: none; existing ge
 ## CHG-0151 — HappyWan as a third video production agent (9 December 2026)
 FAC-VWS-030/025. PRD impact: none for now. Decisions: cap at 40 seconds although the model allows 45, as the product brief set; allow only 16:9, 9:16 and 1:1 because the app offers no wider ratios; carry the 7,500-character ceiling from the Seedance engine as an unverified assumption; send the opening still as a composition reference for shot 1 only, because HappyWan cannot combine Frames and References modes; number references @image1 onwards in upload order, unverified against the live model. Branch feat/happywan-video-engine.
 
-## PRODUCT-025 — Manual Blender and Claude round trip (CHG-0152)
+
+## CHG-0152 — Happycut V2 from Happydirector (10 December 2026)
+FAC-VWS-030/025. PRD impact: none. Decisions: use the owner's tested Happydirector v1 as the HappyWan skill rather than the shorter engine spine; the closing negatives are allowed for HappyWan only, as the skill requires, while the other engines keep no negative block; the 40 second cap from CHG-0151 becomes 45 and the assumed 7,500 character ceiling becomes 20,000 with 12 characters counted per @imageN tag, because the skill states both as HappyWan's limits; style research and treatment are skipped inside the pipeline because those inputs are already approved; video and audio reference slots remain unmodelled. Branch feat/happydirector-happycut.
+
+
+## CHG-0153 — Choose the agent at the technical prompt, advise at Project information (10 December 2026)
+FAC-VWS-030. PRD impact: none. Decision: keep the video production agent choice at the technical generation prompt, because the story bible, scenes, voice and beats are model-agnostic and a choice made earlier would force regeneration of every later stage when changed. Add a read-only fit line at Project information, because duration, clip length and ratio already decide which agents are possible. Revisit if beats written for one long take prove materially different from beats written for clips; the answer would then be an explicit long-take setting, not an earlier agent lock.
+
+## PRODUCT-025 — Manual Blender and Claude round trip (CHG-0155)
 
 Approved by the owner in BL-001–BL-012. Use accepted creative stages as the source for a deterministic, versioned Claude prompt. Keep Blender and MCP in the producer's Claude session. Store versioned return metadata in the existing repository and files in private object storage. Apply approved revisions through the existing technical prompt path. The verified application contract for reference consumption is the ordered manual image export.

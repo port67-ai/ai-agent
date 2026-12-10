@@ -427,10 +427,19 @@ CHG-0150, proposed and uncommitted. With Seedance 2.5 chosen, the ZIP names the 
 
 CHG-0151, proposed and uncommitted. In Video generation, the video production agent picker now offers HappyWan as well as MAGI-2 and Seedance 2.5. HappyWan takes 2 to 40 seconds, ratios 16:9, 9:16 or 1:1, and up to 50 images. Its prompt says @image1, @image2 and the ZIP names files 01-image1.png and so on. Upload in the order shown at the top of asset-manifest.txt. Clips are still 5, 10 or 15 seconds; for anything longer choose Total duration. Changing the agent means regenerating the technical prompt, as before.
 
-## CHG-0152 — Blender-assisted technical generation
+
+CHG-0152, proposed and uncommitted. HappyWan now uses Happycut V2, built on the Happydirector skill. Its prompts carry a reference legend, hard locks, a camera position and first frame for every shot, and a closing list headed IF ANY OF THE BELOW HAPPENS, THE SCENE IS WRONG. HappyWan runs 2 to 45 seconds. If a technical prompt was made with the earlier HappyWan skill, regenerate it. When a render comes back wrong, send the video and the errors go into that closing list.
+
+
+CHG-0153, proposed and uncommitted. Under Production settings, a line now lists which video agents (HappyWan, Seedance 2.5, MAGI-2) fit your duration, clip length and ratio, and says why one does not. It only advises. You still pick the agent at the technical prompt. For HappyWan's long single prompt (up to 45 seconds) choose Total duration (one prompt).
+
+
+CHG-0154, proposed and uncommitted. Lock file only: updates two packages so the Factory MVP security audit stops failing. No change for users. If realtime database features misbehave after deploy, this is the first thing to check.
+
+## CHG-0155 — Blender-assisted technical generation
 
 Branch `feature/blender-spatial-control` based on `a68ec35433a85b8b8fb24b108423087adf72bab2`. BL-001–BL-012, PRD 1.56.0. Open Video generation → Technical generation prompt → Blender spatial control. Use approved beats, generate and export a Claude prompt, then import the manifest and files. Review continuity and approve; the existing technical prompt generator consumes the approved ShotSpec and supported image references. See [feature specification](BLENDER_PRODUCTION.md) and [test evidence](TESTING.md). For live acceptance, use the producer's configured Claude MCP session and a rights-cleared fictional project. Check private Firebase Storage access and exported ZIPs before production use.
 
 PR #113 includes project asset reuse with explicit same-customer sharing and accepted generated ending frames for dependent clips. Frame approval is bound to the exact accepted technical prompt and requires the actual output image supplied by the producer.
 
-10 December 2026, CHG-0153 on feature/blender-spatial-control, base 2f0c31d. Upstream transitive patches are available and locally pass npm run audit:security. Review PR #113 checks and use a test project for the live Claude MCP, Blender and Firebase Storage round trip.
+10 December 2026, CHG-0156 on feature/blender-spatial-control, base 2f0c31d. Upstream transitive patches are available and locally pass npm run audit:security. Review PR #113 checks and use a test project for the live Claude MCP, Blender and Firebase Storage round trip.

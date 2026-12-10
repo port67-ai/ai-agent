@@ -66,7 +66,7 @@ factory-video-steps (age group gate, producer and AI references with accept rule
 ## CHG-0116 acceptance
 factory-video-images (name cleaning and clashes, real type check and SVG refusal, size and empty refusals, private inline serving, project scoping, rename rules, delete removes the file, 60 limit, signed-out refusal, @names in the prompts context and unknown @names stripped), factory-video-images-ui (upload button, carousel, review panel, copy @name, prompts @name list and missing warning). Not covered: real browser layout, drag and drop, clipboard.
 
-## CHG-0152 Blender handoff
+## CHG-0155 Blender handoff
 
 `npx tsx tests/factory-blender.test.ts` exercises the signed-in Video Steps API, local persistence and synthetic media. The two ten-second connected clips cover 240-frame exports, prompt instructions, checkpoint persistence, wrong IDs, incomplete packages, malformed paths, private files, field-level revisions, continuity approval, model aliases, stale sources and disabling Blender. `node tests/factory-blender-browser.cjs` exercises the actual workspace UI with synthetic API responses. See the [Blender feature specification](BLENDER_PRODUCTION.md) for live acceptance.
 
@@ -76,4 +76,4 @@ Local verification used the clean `a68ec35433a85b8b8fb24b108423087adf72bab2` bas
 
 Final code evidence for `4664e0f3a841dbd06bac9550461c73badc6e7c20`, 9 December 2026, local development with Node 24 and Chromium. `npm test`, `npx tsx tests/factory-blender.test.ts`, `npm run check:factory`, `npx tsc --noEmit`, `npm run build`, `PORT67_TEST_ORIGIN=http://localhost:3100 npm run test:browser`, and `python3 scripts/check_docs_governance.py --base origin/main` passed. Factory lint reported warnings and zero errors. Repo-wide lint had 87 errors and 26 warnings on both the base and feature. `npm run test:firestore` could not start the emulator. With a writable emulator cache the download endpoint still returned HTTP 403 through the environment proxy. GitHub Actions also stopped at the dependency audit on this code commit. The tests used synthetic media and provider fixtures.
 
-CHG-0153, 10 December 2026. After `npm audit fix --cache /workspace/.npm`, `npm run audit:security` reports zero vulnerabilities. The earlier baseline failure above describes the previous lockfile.
+CHG-0156, 10 December 2026. After `npm audit fix --cache /workspace/.npm`, `npm run audit:security` reports zero vulnerabilities. The earlier baseline failure above describes the previous lockfile.

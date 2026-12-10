@@ -15,7 +15,7 @@ import { cutShort, jsonOf } from "./audience-agent";
 import { videoContext } from "./video-steps";
 import { findPlan, planFor } from "./video-steps-commands";
 import { CREATIVE_SKILLS, TECHNICAL_SKILL_SLOTS } from "./creative-skills";
-import { BRAND_CONTINUITY_RULES, HAPPYWAN_PROMPT_LIMIT, VIDEO_SKILLS, happywanSettingsError, videoTargetOf } from "./video-prompt-skills";
+import { BRAND_CONTINUITY_RULES, HAPPYWAN_PROMPT_LIMIT, VIDEO_SKILLS, happywanPromptLength, happywanSettingsError, videoTargetOf } from "./video-prompt-skills";
 import { imagesOf, mentions } from "./video-images";
 
 export const PIPELINE_SLOTS = { info: "synthesis:video-project-info", story:"synthesis:video-story-bible", scene:"synthesis:video-scene-craft", voice:"synthesis:video-voice-sheet", beats: "synthesis:video-director-beats", technical: "synthesis:video-technical" } as const;
@@ -103,7 +103,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   const skill = VIDEO_SKILLS[target];
   // CHG-0149: at most 10 attachments per generation (50 for HappyWan, CHG-0151); the advice is to halve the clip duration.
   if (stage === "technical" && d.action === "pipeline-generate" && assets.length > maxAttachments(target)) throw new Error(attachmentBudget(spec.duration, clipLen, [{ index: clip?.index ?? 1, start: clip?.start ?? 0, end: clip?.end ?? spec.duration, count: assets.length }], target).message);
-  // CHG-0151: HappyWan runs 2 to 40 whole seconds here (the model allows 45) and the app ratios 16:9, 9:16 and 1:1; 4:5 and 2.35:1 are not native to it.
+  // CHG-0151: HappyWan runs 2 to 45 whole seconds and the app ratios 16:9, 9:16 and 1:1; 4:5 and 2.35:1 are not native to it.
   const promptSeconds = clip ? clipLen : spec.duration;
   if (stage === "technical" && d.action === "pipeline-generate" && target === "happywan" && happywanSettingsError(promptSeconds, spec.aspectRatio)) throw new Error(happywanSettingsError(promptSeconds, spec.aspectRatio));
   if (stage === "technical" && d.action === "pipeline-generate" && target !== "happywan" && (promptSeconds < 4 || (target === "magi-2" && (promptSeconds > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("The selected video model needs at least 4 seconds; MAGI-2 is limited to 4–30 seconds and 16:9 or 9:16.");
@@ -146,7 +146,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
     output = textOf(d.text); model = entry.model; creativeVersion = entry.skillVersion;
   }
   if (stage === "technical" && target === "magi-2" && output.length >= 15000) throw new Error("MAGI-2 prompts must be under 15,000 characters");
-  if (stage === "technical" && target === "happywan" && output.length >= HAPPYWAN_PROMPT_LIMIT) throw new Error(`HappyWan prompts must be under ${HAPPYWAN_PROMPT_LIMIT.toLocaleString("en-GB")} characters`);
+  if (stage === "technical" && target === "happywan" && happywanPromptLength(output) >= HAPPYWAN_PROMPT_LIMIT) throw new Error(`HappyWan prompts must be under ${HAPPYWAN_PROMPT_LIMIT.toLocaleString("en-GB")} characters`);
   checkText(stage, output, assets.length + (blendRefs?.images.length ?? 0), target);
   if(clip){ const header=clipHeader(clip); if(!output.startsWith(header+"\n"))throw Error("Technical output must start with "+header); parseClips(output.replace(header,"SEGMENT 01 [0-"+clipLen+"s]"),clipLen,clipLen); } else if(spec.segmented && stage==="beats") parseClips(output,spec.duration,clipLen);
   return repo.mutate(c.ws, current => {

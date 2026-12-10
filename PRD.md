@@ -1700,7 +1700,7 @@ CHG-0134 (FAC-VWS-001/002/004/012): compact label-only workspace tabs, shortened
 
 ## 34. Blender-assisted video previsualisation
 
-Owner-authorised scope in CHG-0152. Existing video production proceeds without Blender when the optional branch is disabled.
+Owner-authorised scope in CHG-0155. Existing video production proceeds without Blender when the optional branch is disabled.
 
 | ID | Approved requirement |
 | --- | --- |
