@@ -1,11 +1,29 @@
 # Blender-assisted video production
 
+## Step by step
+
+The panel shows five steps and one instruction for the one you are on. Problems show in a red banner that stays until dismissed.
+
+| Step | You | Result |
+|---|---|---|
+| 1. Prompt | Port67.ai: Enable Blender, pick clip and mode, Generate, Copy | The Claude prompt |
+| 2. Build in Claude | Paste into Claude with Blender connected. Review. Ask for changes. Type `FINALISE BLENDER HANDOFF` | One zip, path given by Claude |
+| 3. Import zip | Port67.ai: Import return package, choose the zip | Manifest checked, files uploaded, any problems listed |
+| 4. Approve | Check the changes, upload anything missing, tick continuity, Approve | Approved Blender return |
+| 5. Use | Generate the technical prompt, download the ZIP, upload to Higgsfield | Stills and written camera moves reach Higgsfield |
+
+To pause in step 2, type `SAVE BLENDER CHECKPOINT`, paste the notes into Port67.ai and press Record checkpoint. To resume, reopen the project in Blender, tell Claude, then press Resume external work.
+
+The .blend, build script and MP4 stay as your record. Attach the MP4 in Higgsfield yourself if the engine takes video.
+
+Import failed? Scroll to the top. The red banner names the field. Usual cause: `sourceRevision` or `handoffId` copied wrongly. Ask Claude to rewrite the manifest, copying section B exactly.
+
 ## Producer workflow
 
 1. Open **Video generation → Technical generation prompt** for an approved project and audience. Enable **Blender spatial control** and choose the clip and mode. Duration and aspect ratio come from the approved pipeline. FPS defaults to 24.
 2. Generate, view, then copy or download the complete Claude prompt. Paste it into the Claude conversation with the configured Blender MCP connection. Export opens an outstanding handoff in Port67.ai.
 3. Use **SAVE BLENDER CHECKPOINT** in Claude when pausing. Record the checkpoint location and resume steps in Port67.ai. On return, open the saved project and handoff. **REVIEW PRODUCTION CHANGES** requests a comparison in the Claude conversation.
-4. Type **FINALISE BLENDER HANDOFF** and import the JSON manifest. Upload the files to their named slots. A partial manifest can list available files and missing dependencies. Import a new increasing revision to correct a return; keep the same asset ID, filename and type only for files whose bytes should carry forward.
+4. Type **FINALISE BLENDER HANDOFF**. Claude saves the manifest and files in one folder and zips them as `port67_blender_return_r<revision>.zip`. Use **Import return package** to upload that one zip (or select `manifest.json` and all the files together). The manifest is checked first, then each listed file is uploaded by filename; anything missing, refused or not listed is shown as a warning, and a missing file can still be uploaded to its own slot. Importing only the manifest, then uploading each file, still works. A partial manifest can list available files and missing dependencies. Import a new increasing revision to correct a return; keep the same asset ID, filename and type only for files whose bytes should carry forward.
 5. Compare the original beat, field changes and opening, closing and adjoining shot notes. Confirm continuity and approve the return. When upstream work has changed, compare the stale export with the current creative stages and generate a new handoff. The older evidence remains in history.
 6. Generate the model-specific technical prompt and use the existing ZIP output with its numbered references. After accepting the technical prompt and generating externally, use **Review generated clip continuity** to approve an actual ending frame with its camera, subject, lighting, object and environment state. For a dependent clip, select the requirement for that approved ending frame. The next ZIP attaches it as a generic image reference.
 7. Use **Browse reusable Blender assets** to include approved rigs, layouts and linked appearance references in another export. To allow reuse in other projects under the same customer, enable reuse on the source handoff. Download assets from the browser before handing them to Claude.

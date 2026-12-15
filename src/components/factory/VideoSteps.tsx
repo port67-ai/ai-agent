@@ -91,7 +91,7 @@ export function VideoSteps({ section, initialCustomer = "", initialProject = "",
         <h1>{STEP_LABEL[section]}</h1>
         <p>Video steps for one project and one age group that was selected for direction.</p>
       </header>
-      {error && <div className="f-toast error w-error" role="alert">{error}</div>}
+      {error && <div className="f-toast error w-error" role="alert"><span><strong>Problem:</strong> {error}</span><button type="button" className="f-button secondary" onClick={() => setError("")}>Dismiss</button></div>}
       {!error && notice && <div className="f-toast f-toast-ok w-error" role="status">{notice}</div>}
       {loading ? <p>Opening video steps…</p> : customers.length === 0 ? (
         <Empty title="No customer account yet">Create a customer account and a project first.</Empty>
@@ -115,7 +115,7 @@ export function VideoSteps({ section, initialCustomer = "", initialProject = "",
             ]}/> : groups.length===0?<Empty title="Select an age group for direction first">Video steps start from a saved, selected age group. Open the project and select one for direction.</Empty>:<>
               <div className="w-tabs" role="tablist" aria-label="Age groups">{groups.map(g=><button key={g.key} type="button" role="tab" disabled={busy} aria-selected={gen===g.key} className={"f-button small"+(gen===g.key?"":" secondary")} onClick={()=>void chooseGen(g.key)}>{g.label} <span className="f-small">{g.range}</span></button>)}</div>
               {gen&&section==="script"&&<WorkspaceTabs key={gen} label="Scripting tools" disabled={busy} tabs={[{id:"editor",label:"Script editor",description:"Creative brief and narrative",icon:<FileText size={19}/>,content:<ScriptSection key={(plan?.script?.savedAt||"")+(seed?.n||"")} {...props} seed={seed} hideHistory cid={cid} images={images}/>},{id:"history",label:"Revision history",description:"Previous AI revisions",icon:<History size={19}/>,content:<section className="f-panel"><h3>Revision history</h3>{plan?.chat.length?<ul className="f-history">{[...plan.chat].reverse().map(c=><li key={c.id}><strong>{c.instruction}</strong> {c.reply}</li>)}</ul>:<p className="f-small">No revisions yet.</p>}</section>}]}/>}
-              {gen&&section==="prompts"&&<WorkspaceTabs key={gen} label="Video generation tools" disabled={busy} tabs={[{id:"pipeline",label:"Generation pipeline",description:"Project info, beats and technical prompt",icon:<Clapperboard size={19}/>,content:<VideoPipelineSection key={plan?.id ?? "new-plan"} plan={plan} cid={cid} images={images} busy={busy} onSave={save} onClipSave={saveClip} onPlanUpdate={setPlan}/>},{id:"legacy",label:"Previous prompts",description:"Legacy generation outputs",icon:<History size={19}/>,content:<PromptsSection key={plan?.prompts?.generatedAt||"none"} {...props} images={images}/>}]} />}
+              {gen&&section==="prompts"&&<WorkspaceTabs key={gen} label="Video generation tools" disabled={busy} tabs={[{id:"pipeline",label:"Generation pipeline",description:"Project info, beats and technical prompt",icon:<Clapperboard size={19}/>,content:<VideoPipelineSection key={plan?.id ?? "new-plan"} plan={plan} cid={cid} images={images} busy={busy} onSave={save} onClipSave={saveClip} onPlanUpdate={setPlan} error={error}/>},{id:"legacy",label:"Previous prompts",description:"Legacy generation outputs",icon:<History size={19}/>,content:<PromptsSection key={plan?.prompts?.generatedAt||"none"} {...props} images={images}/>}]} />}
             </>}
           </div>}
         </>
