@@ -99,7 +99,7 @@ function VoiceReference({cid, plan}: {cid: string; plan: VideoPlan}) {
     {message && <p role="status">{message}</p>}
   </fieldset>;
 }
-export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSave, onPlanUpdate }: { plan: VideoPlan | null; cid: string; images: LibraryImage[]; busy: boolean; onSave: Save; onClipSave:(payload:Record<string,unknown>)=>Promise<VideoPlan|undefined>; onPlanUpdate?: (plan: VideoPlan) => void }) {
+export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSave, onPlanUpdate, error }: { error?: string; plan: VideoPlan | null; cid: string; images: LibraryImage[]; busy: boolean; onSave: Save; onClipSave:(payload:Record<string,unknown>)=>Promise<VideoPlan|undefined>; onPlanUpdate?: (plan: VideoPlan) => void }) {
   const p = plan?.pipeline;
   const [open, setOpen] = useState<PipelineStage>(plan?.blender?.history.some(h => ["exported", "in-progress", "checkpoint", "received"].includes(h.status)) ? "technical" : !p?.info?.accepted ? "info" : !p.beats?.accepted ? "beats" : "technical");
   const [duration, setDuration] = useState(p?.duration ?? (plan?.script?.shots.reduce((n,s) => n+s.seconds,0) || 15));
@@ -164,7 +164,7 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
       return {id:s.id,label:s.title,description:!unlocked?"Locked":status,icon:!unlocked?<Lock size={17}/>:complete?<CheckCircle2 size={17}/>:undefined,content:<section key={s.id} className="f-panel w-pipeline-stage">
         {i===0 && <p className="f-small w-pipeline-section">Project information</p>}
         <button type="button" className="w-pipeline-heading" aria-expanded={open === s.id} disabled={!unlocked || busy} onClick={() => setOpen(s.id)}><span><span className="f-small">Stage {i+1}</span><strong>{s.title}</strong></span><span className="w-pipeline-status">{!unlocked ? <><Lock size={16}/> Locked</> : complete ? <><CheckCircle2 size={16}/> {status}</> : status}<ChevronDown size={18}/></span></button>
-        {s.id === "technical" && plan && (unlocked || plan.blender?.history.length) ? <BlenderProduction plan={plan} cid={cid} disabled={busy} save={onSave} update={onPlanUpdate}/> : null}
+        {s.id === "technical" && plan && (unlocked || plan.blender?.history.length) ? <BlenderProduction plan={plan} cid={cid} disabled={busy} save={onSave} update={onPlanUpdate} error={error}/> : null}
         {!unlocked&&<p className="f-callout">Complete and accept the preceding stage before continuing.</p>}{unlocked && <div className="w-stack w-pipeline-body">
           <p className="f-small">{s.description}</p>{(s.id==="story"||s.id==="scene"||s.id==="voice")&&<p className="f-small">Skill: {CREATIVE_SKILLS[s.id].name} · {CREATIVE_SKILLS[s.id].version}</p>}{s.id==="beats"&&!creativeStarted&&<p className="f-callout">Legacy workflow: creative plans not started. Use Story Bible to adopt the new workflow; starting it invalidates downstream drafts.</p>}{!clipStage&&<AgentPopout slot={s.slot}/>}
           {s.id === "info" && <ProductionSettings duration={duration} clip={clip} aspectRatio={aspectRatio} disabled={busy} onDuration={setDuration} onClip={setClip} onRatio={setAspectRatio}/>}

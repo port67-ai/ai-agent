@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Workspace from "@/components/factory/Workspace";
+import { ErrorWatch } from "@/components/factory/ErrorWatch";
 import "../portal/portal.css";
 import "./workspace.css";
 export const metadata: Metadata = {
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 export default function WorkspacePage() {
-  return <Workspace />;
+  return <><ErrorWatch /><Workspace /></>;
 }

@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { VideoPlan, VideoTarget } from "@/lib/factory/model";
 import type { BlenderSettings } from "@/lib/factory/blender-prompt";
 import { CHECKPOINT, FINALISE, requiredOutputs } from "@/lib/factory/blender-prompt";
 import { blenderCapabilities, blenderInputs, missingPackage, shotChanges, type BlenderHandoff, type BlenderReturn } from "@/lib/factory/blender-handoff";
 import type { projectBlenderAssets } from "@/lib/factory/blender-production";
 import { pipelineClipLength } from "@/lib/factory/video-segments";
+import { collectPackage, findManifest, matchOutputs } from "@/lib/factory/blender-package";
 import { downloadText } from "./asset-downloads";
 import type { LibraryImage } from "./ImageLibrary";
 
@@ -80,8 +81,8 @@ function PromptPreview({prompt}: {prompt: string}) {
   </details>;
 }
 
-export function BlenderProduction({plan, cid, disabled, save, update}: {
-  plan: VideoPlan; cid: string; disabled: boolean; save: Save; update?: (plan: VideoPlan) => void;
+export function BlenderProduction({plan, cid, disabled, save, update, error}: {
+  plan: VideoPlan; cid: string; disabled: boolean; save: Save; update?: (plan: VideoPlan) => void; error?: string;
 }) {
   const b = plan.blender, p = plan.pipeline;
   const length = pipelineClipLength(p);
@@ -91,14 +92,19 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
   const h = b?.history.find(item => item.id === b.active[String(clip)]);
   const [settings, setSettings] = useState<BlenderSettings>({mode: "animated", fps: 24, handles: 0, overlap: 0, camera: "", continuity: "", depth: false, mask: false});
   const [message, setMessage] = useState("");
+  const [bad, setBad] = useState(false);
+  const [issues, setIssues] = useState<string[]>([]);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const say = (text: string, problem = false) => {setMessage(text); setBad(problem);};
+  useEffect(() => {if (bad || error || issues.length) alertRef.current?.scrollIntoView({block: "nearest", behavior: "smooth"});}, [bad, error, issues, message]);
   const [reuseList, setReuseList] = useState<ReturnType<typeof projectBlenderAssets>>();
   const [reuse, setReuse] = useState<string[]>([]);
   const [working, setWorking] = useState(false);
   const locked = working || disabled;
   const pending = b?.history.filter(item => b.active[String(item.clip)] === item.id && ["exported", "in-progress", "checkpoint", "received"].includes(item.status)) ?? [];
   const copy = async (text: string) => {
-    try {await navigator.clipboard.writeText(text); setMessage("Copied.");}
-    catch {setMessage("Clipboard unavailable. Select the text or download the prompt.");}
+    try {await navigator.clipboard.writeText(text); say("Copied.");}
+    catch {say("Clipboard unavailable. Select the text or download the prompt.", true);}
   };
   async function exportPrompt(method: "copy" | "download") {
     if (!h) return;
@@ -113,26 +119,53 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
       const data = await result.json();
       if (!result.ok) throw Error(data.error || "Cannot load reusable Blender assets");
       setReuseList(data.assets);
-    } catch (error) {setMessage((error as Error).message);}
+    } catch (e) {say((e as Error).message, true);}
     finally {setWorking(false);}
   }
-  async function importManifest(file?: File) {
-    if (!h || !file) return;
+  async function importPackage(picked: File[]) {
+    if (!h || !picked.length) return;
+    setWorking(true);
+    say("");
+    setIssues([]);
     try {
-      if (file.size > 62000) throw Error("Manifest must be under 62 KB");
-      await save("blender-receive", {id: h.id, manifest: JSON.parse(await file.text())});
-    } catch (error) {setMessage((error as Error).message);}
+      const files = await collectPackage(picked);
+      const found = findManifest(files);
+      let manifest: {returnedRevision?: unknown; outputs?: {filename: string; assetId: string}[]};
+      try {manifest = JSON.parse(await found.blob.text());} catch {throw Error(`${found.name} is not valid JSON. Ask Claude to write the manifest again.`);}
+      const outputs = Array.isArray(manifest.outputs) ? manifest.outputs : [];
+      if (!(await save("blender-receive", {id: h.id, manifest}))) {
+        say("The manifest was refused. The reason is in the red banner at the top of the page and below.", true);
+        return;
+      }
+      const {matched, missing, unused} = matchOutputs(outputs, files, found.name);
+      const found_issues: string[] = missing.map(name => `Missing from the package: ${name}. Upload it on its own below.`);
+      const base = `/api/factory/video/${cid}/${plan.commissionId}/${plan.generation}/blender-file?`;
+      let sent = 0;
+      for (const {output, file} of matched) {
+        say(`Uploading ${output.filename} (${++sent} of ${matched.length})`);
+        const result = await fetch(base + new URLSearchParams({handoff: h.id, revision: String(manifest.returnedRevision), asset: output.assetId}), {method: "POST", body: file.blob});
+        const data = await result.json().catch(() => ({} as {error?: string; plan?: VideoPlan}));
+        if (!result.ok) found_issues.push(`${output.filename} was refused: ${data.error || "upload failed"}`);
+        else if (data.plan) update?.(data.plan);
+      }
+      for (const name of unused) found_issues.push(`${name} is not listed in the manifest, so it was ignored.`);
+      setIssues(found_issues);
+      if (found_issues.length) say(`Manifest imported. ${matched.length - found_issues.filter(i => i.includes("was refused")).length} of ${outputs.length} files uploaded. Check the warnings below.`, true);
+      else say(`Package imported. Manifest and all ${matched.length} files uploaded. Review the changes, then approve.`);
+    } catch (e) {say((e as Error).message, true);}
+    finally {setWorking(false);}
   }
   async function upload(handoff: BlenderHandoff, r: BlenderReturn, id: string, file?: File) {
     if (!file) return;
     setWorking(true);
-    setMessage("");
+    say("");
+    setIssues([]);
     try {
       const result = await fetch(blenderFileUrl(cid, plan, handoff, r, id), {method: "POST", body: file});
       const data = await result.json();
       if (!result.ok) throw Error(data.error || "Upload failed");
       update?.(data.plan);
-    } catch (error) {setMessage((error as Error).message);}
+    } catch (e) {say((e as Error).message, true);}
     finally {setWorking(false);}
   }
   const action = (name: string, extra?: Record<string, unknown>) => void save(name, {id: h?.id, ...extra});
@@ -145,7 +178,8 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
   async function approveEnding() {
     if (!h || !technical?.accepted || !endingFile) return;
     setWorking(true);
-    setMessage("");
+    say("");
+    setIssues([]);
     try {
       const result = await fetch(endingFrameUrl(cid, plan, h, {technicalRevision: technical.revision}),
         {method: "POST", body: endingFile, headers: {"x-port67-continuity": encodeURIComponent(assessment)}});
@@ -154,7 +188,7 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
       update?.(data.plan);
       setEndingFile(undefined);
       setAssessment("");
-    } catch (error) {setMessage((error as Error).message);}
+    } catch (e) {say((e as Error).message, true);}
     finally {setWorking(false);}
   }
 
@@ -162,6 +196,13 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
   const reviewKey = r ? h?.id + ":" + r.manifest.returnedRevision : "";
   return <section className="f-panel w-stack" aria-label="Blender spatial control">
     <h3>Blender spatial control</h3>
+    {(message || error || !!issues.length) && <div ref={alertRef} className={"f-toast w-error " + (bad || error ? "error" : "f-toast-ok")} role={bad || error ? "alert" : "status"} tabIndex={-1}>
+      <div>
+        {error && <p><strong>Problem:</strong> {error}</p>}
+        {message && <p>{message}</p>}
+        {!!issues.length && <ul>{issues.map(item => <li key={item}>{item}</li>)}</ul>}
+      </div>
+    </div>}
     <label><input type="checkbox" checked={!!b?.enabled} disabled={locked} onChange={e => void save("blender-toggle", {enabled: e.target.checked})}/> Enable Blender</label>
     {!!pending.length && <div className="f-callout">
       <strong>Blender handoff awaiting reconciliation</strong>
@@ -208,7 +249,8 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
         </div>
         <details><summary>Required return package</summary><p>Manifest with revised prompt, ShotSpec, change log, dependencies, continuity state and resume notes. Files: {requiredOutputs(h.settings).join(", ")}.</p></details>
         {["exported", "in-progress", "checkpoint", "received"].includes(h.status) && <>
-          <label className="f-field">Import return manifest<input type="file" accept=".json" disabled={locked} onChange={e => {void importManifest(e.target.files?.[0]); e.target.value = "";}}/></label>
+          <label className="f-field">Import return package (one zip, or select manifest.json and all the files together)<input type="file" multiple accept=".zip,.json,.blend,.py,.png,.jpg,.jpeg,.webp,.mp4" disabled={locked} onChange={e => {void importPackage(Array.from(e.target.files ?? [])); e.target.value = "";}}/></label>
+          <label className="f-field">Import return manifest<input type="file" accept=".json" disabled={locked} onChange={e => {void importPackage(Array.from(e.target.files ?? []).slice(0, 1)); e.target.value = "";}}/></label>
           <p className="f-small">For a partial return, use the manifest example from the exported prompt. List the files you have and describe any missing dependencies. Import a higher revision as the package is completed.</p>
         </>}
         {["exported", "checkpoint"].includes(h.status) && <button type="button" className="f-button" disabled={locked} onClick={() => action("blender-start")}>{h.status === "checkpoint" ? "Resume external work" : "Mark external work in progress"}</button>}
@@ -258,6 +300,5 @@ export function BlenderProduction({plan, cid, disabled, save, update}: {
       {item.returns.map(version => <div key={version.manifest.returnedRevision}><button type="button" className="f-button secondary" onClick={() => downloadText(`return-${version.manifest.returnedRevision}.json`, JSON.stringify(version.manifest, null, 2))}>Download return revision {version.manifest.returnedRevision}</button>
         {version.manifest.outputs.filter(o => Object.hasOwn(version.files, o.assetId)).map(o => <p key={o.assetId}><a href={blenderFileUrl(cid, plan, item, version, o.assetId)}>{o.filename}</a></p>)}</div>)}
     </details>)}</details>}
-    {message && <p role="status">{message}</p>}
   </section>;
 }

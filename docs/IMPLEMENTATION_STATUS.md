@@ -568,3 +568,4 @@ Approved Blender assets can be reused within a project or explicitly shared with
 
 CHG-0156 clears the dependency audit locally with upstream patched packages. The live Blender, Claude MCP and Firebase Storage acceptance status is unchanged.
 CHG-0157 (FAC-VWS-030) offers clip lengths of every 5 seconds up to the total duration (45 seconds gives 5 to 45), with a shorter last clip when the length does not divide the total. Proposed and uncommitted.
+CHG-0158 adds one-step Blender package upload (a single zip, or the manifest and files selected together) and sticky, always-visible error banners, including a catch-all for uncaught browser errors. Proposed and uncommitted. Not yet exercised in a real browser or against live Claude and Blender.

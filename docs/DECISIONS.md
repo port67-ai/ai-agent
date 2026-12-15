@@ -135,3 +135,7 @@ Approved by the owner in BL-001–BL-012. Use accepted creative stages as the so
 
 ## CHG-0157 — Any 5 second clip length, shorter last clip (15 December 2026)
 FAC-VWS-030. PRD impact: none for now. Decision: offer every multiple of 5 seconds up to the total instead of only 5, 10 and 15, and let the last clip be shorter when the length does not divide the total, rather than hiding lengths that do not divide it. Total must be divisible by 5 whenever clips are used, so no clip is under 5 seconds. Engine limits are checked against each clip's own length. Plans saved earlier are unchanged.
+
+## CHG-0158 — Zip package upload for Blender returns
+
+FAC-VWS-030. PRD impact: none for now. Decision: unpack the zip in the browser and reuse the existing per-file upload endpoint and its validation, rather than adding a server zip endpoint, so no new server trust surface or dependency is added. Claude is asked to build the zip because it already runs Python on the producer's computer through Blender. Errors are made impossible to miss by a sticky banner and a global catch, rather than by relying on each screen to render its own message.

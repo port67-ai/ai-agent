@@ -1,4 +1,4 @@
-export const BLENDER_TEMPLATE = "1.0.0";
+export const BLENDER_TEMPLATE = "1.1.0";
 export const FINALISE = "FINALISE BLENDER HANDOFF";
 export const CHECKPOINT = "SAVE BLENDER CHECKPOINT";
 export const REVIEW = "REVIEW PRODUCTION CHANGES";
@@ -116,12 +116,13 @@ Work with the user on camera, lighting, timing, choreography, composition and tr
 These are instructions for this Claude conversation.
 - **${CHECKPOINT}** — save the current scene, ShotSpec, assets, change log and exact resume steps; identify unavailable files. Preserve the active handoff identity.
 - **${REVIEW}** — compare the original context and baseline ShotSpec with what the scene implements. Flag upstream creative documents and adjoining shots that need review.
-- **${FINALISE}** — assemble the return package and check it against the schema below.
+- **${FINALISE}** — assemble the return package, check it against the schema below and build the single upload zip described in section J.
 When the user indicates satisfaction or completion, remind them to type ${FINALISE}. If they are stopping, remind them to type ${CHECKPOINT} while the conversation is open.
 
 ## J. Return package and manifest
 Provide editable Blender project, reproduction script, complete revised prompt, structured ShotSpec, changes, blockout video when selected, first and last frames, useful intermediate frames, camera parameters and keyframes, subject/object transforms and animation, continuity state, selected depth/mask passes, dependency inventory, manifest, reproduction steps, known limitations and reusable lessons. Put structured field summaries in the manifest's shot object; include detailed animation curves in the editable scene or reproduction script. Include changed timing and preserve total approved duration.
 Return one UTF-8 JSON manifest using schema version 1. Fields shown below are required except individual output roles depend on mode. Use only safe, flat filenames. Required output roles for these settings: ${requiredOutputs(settings).join(", ")}. Other optional roles: ${OUTPUTS.join(", ")}. Use distinct output IDs and filenames. The optional assets list registers reusable items by stable ID, kind, purpose ("spatial", "appearance", "generated", "source"), name, detail and the outputAssetId of the actual file that contains the asset. Allowed kinds: ${REUSABLE_KINDS.join(", ")}. Use appearanceAssetId to link a proxy to an existing approved project image ID, or leave it empty. Keep the manifest under 62 KB, revisedPrompt under 24,000 characters, changeLog under 6,000 characters, each shot field under 1,400 characters, and each continuity, learning, limitation or resume field under 2,000 characters. Use PNG/JPEG/WebP for frames, PNG for passes, MP4 for blockout, .blend for the project and .py for the reproduction script. Use matching verified resolution, increasing returnedRevision on subsequent imports, and continuity status "review" or "matched". Only list outputs actually created. Mark unresolved dependencies with status "missing". State exactly what could be inspected and provide manual recovery steps for unavailable files. A manifest and partial files can be imported for recovery.
+Package for one-step upload. When the user types ${FINALISE}, write manifest.json and every file listed in outputs into one new folder, flat, with no subfolders, using exactly the filenames in the manifest. Then create a single ZIP of that folder's contents (use Python zipfile with ZIP_DEFLATED, files at the top level, no folder wrapper, no __MACOSX or hidden files, and never put a zip inside the zip). Name it port67_blender_return_r<returnedRevision>.zip. Check that the zip opens and lists every file, then tell the user the full path of the zip and of the folder. The producer uploads the one zip in the Port67.ai application. If a zip cannot be made, say so and tell the user to select manifest.json and all the files together in one go.
 \`\`\`json
 ${exportJson(manifest)}
 \`\`\`
