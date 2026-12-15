@@ -435,3 +435,6 @@ CHG-0153, proposed and uncommitted. Under Production settings, a line now lists 
 
 
 CHG-0154, proposed and uncommitted. Lock file only: updates two packages so the Factory MVP security audit stops failing. No change for users. If realtime database features misbehave after deploy, this is the first thing to check.
+
+
+CHG-0157, proposed and uncommitted. Clip duration now lists every 5 seconds up to the total duration, plus Total duration (one prompt). If the length does not divide the total, the last clip is shorter, for example 45 seconds in 20 second clips ends with a 5 second clip. Total duration must be a multiple of 5 when you use clips. Changing the clip length means regenerating Project information and the beats.

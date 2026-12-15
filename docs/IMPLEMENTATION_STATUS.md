@@ -554,3 +554,5 @@ CHG-0152 (FAC-VWS-030, FAC-VWS-025) replaces Happycut V1 with Happycut V2, the H
 CHG-0153 (FAC-VWS-030) shows on Project information which video agents fit the duration, clip length and ratio chosen. Advice only; the agent is still chosen at the technical prompt. Proposed and uncommitted.
 
 CHG-0154 updates package-lock.json so the security audit passes (websocket-driver, fast-xml-parser). No product change. Proposed and uncommitted.
+
+CHG-0157 (FAC-VWS-030) offers clip lengths of every 5 seconds up to the total duration (45 seconds gives 5 to 45), with a shorter last clip when the length does not divide the total. Proposed and uncommitted.
