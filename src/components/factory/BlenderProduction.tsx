@@ -20,16 +20,15 @@ function endingFrameUrl(cid: string, plan: VideoPlan, handoff: BlenderHandoff, q
     new URLSearchParams({handoff: handoff.id, ...query});
 }
 
-const FLOW = "Steps: 1 Generate the prompt, 2 Build in Claude and Blender, 3 Finalise, 4 Import the zip, 5 Approve, 6 Technical prompt.";
-export function blenderNextStep(status?: BlenderHandoff["status"]) {
+const STEPS = ["Prompt", "Build in Claude", "Import zip", "Approve", "Use"];
+export function blenderStep(status?: BlenderHandoff["status"]) {
   switch (status) {
-    case undefined: case "abandoned": return "Step 1 of 6. Choose the clip and mode, then press Generate Claude prompt.";
-    case "generated": return "Step 1 of 6. Press Copy complete Claude prompt (or Download). That opens the handoff.";
-    case "exported": return "Step 2 of 6. Paste the prompt into Claude with Blender connected. Build and review the previs there. When happy, type FINALISE BLENDER HANDOFF in Claude.";
-    case "in-progress": return "Step 2 of 6. Work continues in Claude and Blender. When happy, type FINALISE BLENDER HANDOFF in Claude. To pause, type SAVE BLENDER CHECKPOINT.";
-    case "checkpoint": return "Paused. Open the saved project in Blender, tell Claude to resume using the notes below, then press Resume external work.";
-    case "received": return "Step 5 of 6. Check the changes below, upload any file marked missing, tick the continuity box, then press Approve reconciliation.";
-    case "approved": return "Step 6 of 6. Approved. Generate the technical prompt for this clip. The approved stills go into the technical ZIP as image references.";
+    case "generated": return {at: 0, text: "Copy the prompt."};
+    case "exported": case "in-progress": return {at: 1, text: "Paste it into Claude. When happy, type FINALISE BLENDER HANDOFF, then import the zip below."};
+    case "checkpoint": return {at: 1, text: "Paused. Reopen the project in Blender and tell Claude to resume."};
+    case "received": return {at: 3, text: "Check the changes, then Approve."};
+    case "approved": return {at: 4, text: "Done. Generate the technical prompt."};
+    default: return {at: 0, text: "Pick a clip, then Generate Claude prompt."};
   }
 }
 
@@ -209,7 +208,10 @@ export function BlenderProduction({plan, cid, disabled, save, update, error}: {
   const reviewKey = r ? h?.id + ":" + r.manifest.returnedRevision : "";
   return <section className="f-panel w-stack" aria-label="Blender spatial control">
     <h3>Blender spatial control</h3>
-    {b?.enabled && <p className="f-small" data-testid="blender-next"><strong>{blenderNextStep(h?.status)}</strong> <span>{FLOW}</span></p>}
+    {b?.enabled && (() => {const step = blenderStep(h?.status); return <div data-testid="blender-next" className="f-stepper">
+      <ol aria-label="Blender steps">{STEPS.map((name, i) => <li key={name} className={i < step.at ? "done" : i === step.at ? "now" : ""} aria-current={i === step.at ? "step" : undefined}><span>{i + 1}</span>{name}</li>)}</ol>
+      <p><strong>{step.text}</strong></p>
+    </div>;})()}
     {(message || error || !!issues.length) && <div ref={alertRef} className={"f-toast w-error " + (bad || error ? "error" : "f-toast-ok")} role={bad || error ? "alert" : "status"} tabIndex={-1}>
       <div>
         {error && <p><strong>Problem:</strong> {error}</p>}
@@ -263,9 +265,9 @@ export function BlenderProduction({plan, cid, disabled, save, update, error}: {
         </div>
         <details><summary>Required return package</summary><p>Manifest with revised prompt, ShotSpec, change log, dependencies, continuity state and resume notes. Files: {requiredOutputs(h.settings).join(", ")}.</p></details>
         {["exported", "in-progress", "checkpoint", "received"].includes(h.status) && <>
-          <label className="f-field">Import return package (one zip, or select manifest.json and all the files together)<input type="file" multiple accept=".zip,.json,.blend,.py,.png,.jpg,.jpeg,.webp,.mp4" disabled={locked} onChange={e => {void importPackage(Array.from(e.target.files ?? [])); e.target.value = "";}}/></label>
+          <label className="f-field">Import return package (zip, or manifest and files together)<input type="file" multiple accept=".zip,.json,.blend,.py,.png,.jpg,.jpeg,.webp,.mp4" disabled={locked} onChange={e => {void importPackage(Array.from(e.target.files ?? [])); e.target.value = "";}}/></label>
           <label className="f-field">Import return manifest<input type="file" accept=".json" disabled={locked} onChange={e => {void importPackage(Array.from(e.target.files ?? []).slice(0, 1)); e.target.value = "";}}/></label>
-          <p className="f-small">For a partial return, use the manifest example from the exported prompt. List the files you have and describe any missing dependencies. Import a higher revision as the package is completed.</p>
+          <p className="f-small">Partial return? List only the files you have in the manifest. Import a higher revision when you finish.</p>
         </>}
         {["exported", "checkpoint"].includes(h.status) && <button type="button" className="f-button" disabled={locked} onClick={() => action("blender-start")}>{h.status === "checkpoint" ? "Resume external work" : "Mark external work in progress"}</button>}
         {["exported", "in-progress", "checkpoint"].includes(h.status) && <>

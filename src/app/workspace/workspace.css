@@ -222,3 +222,10 @@
 .w-prodset-row { display: grid; grid-template-columns: minmax(130px, 160px) minmax(180px, 220px) minmax(220px, 1fr); gap: 12px; align-items: end; }
 .w-prodset-row select { width: 100%; }
 @media (max-width: 640px) { .w-prodset-row { grid-template-columns: 1fr; } }
+
+.f-stepper ol { display: flex; gap: 6px; list-style: none; margin: 0 0 8px; padding: 0; flex-wrap: wrap; }
+.f-stepper li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--f-line); border-radius: 999px; font-size: 12px; color: var(--f-muted); background: #fff; }
+.f-stepper li span { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #eee; font-size: 11px; }
+.f-stepper li.done { color: #5b7951; border-color: #dce9d4; } .f-stepper li.done span { background: #dce9d4; }
+.f-stepper li.now { color: #fff; background: #c2552f; border-color: #c2552f; font-weight: 600; } .f-stepper li.now span { background: #fff; color: #c2552f; }
+.f-stepper p { margin: 0; font-size: 14px; }
