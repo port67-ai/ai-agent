@@ -28,9 +28,9 @@ function settings(d: Record<string, unknown>) {
   const duration = Number(d.duration), aspectRatio = String(d.aspectRatio || "");
   if (!Number.isInteger(duration) || duration < 3 || duration > 120) throw new Error("Choose a whole-number duration from 3 to 120 seconds");
   if (!RATIOS.includes(aspectRatio)) throw new Error("Choose an aspect ratio");
-  // CHG-0148: clip length 5, 10 or 15 seconds, or 0 for one prompt covering the whole duration. Older callers send segmented=true for 5.
+  // CHG-0148 and CHG-0157: clip length in steps of 5 seconds up to the total, or 0 for one prompt covering the whole duration. Older callers send segmented=true for 5.
   const length = d.clipSeconds !== undefined ? clipLengthOf(Number(d.clipSeconds)) : d.segmented === true ? 5 : 0;
-  if (d.clipSeconds !== undefined && Number(d.clipSeconds) !== 0 && !length) throw new Error("Choose the total duration or 5, 10 or 15 second clips");
+  if (d.clipSeconds !== undefined && Number(d.clipSeconds) !== 0 && !length) throw new Error("Choose the total duration or a clip length in steps of 5 seconds");
   if (length) clipRanges(duration, length);
   return { duration, aspectRatio, ...(length ? { segmented: true, clipSeconds: length } : {}) };
 }
@@ -88,6 +88,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   const clipIndex = stage==="technical" && spec.segmented ? Number(d.clipIndex) : 0;
   const clips = clipIndex ? parseClips(p!.beats!.text,spec.duration,clipLen) : [];
   const clip = clips.find(x=>x.index===clipIndex);
+  const clipSecs = clip ? clip.end - clip.start : 0; // CHG-0157: the last clip can be shorter than the others
   if(stage==="technical"&&spec.segmented&&!clip) throw Error("Select an accepted director clip");
   const previous = clip ? p?.technicalClips?.[String(clipIndex)] : p?.technical;
   const assets = stage === "technical" || mediaStage
@@ -104,7 +105,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
   // CHG-0149: at most 10 attachments per generation (50 for HappyWan, CHG-0151); the advice is to halve the clip duration.
   if (stage === "technical" && d.action === "pipeline-generate" && assets.length > maxAttachments(target)) throw new Error(attachmentBudget(spec.duration, clipLen, [{ index: clip?.index ?? 1, start: clip?.start ?? 0, end: clip?.end ?? spec.duration, count: assets.length }], target).message);
   // CHG-0151: HappyWan runs 2 to 45 whole seconds and the app ratios 16:9, 9:16 and 1:1; 4:5 and 2.35:1 are not native to it.
-  const promptSeconds = clip ? clipLen : spec.duration;
+  const promptSeconds = clipSecs || spec.duration;
   if (stage === "technical" && d.action === "pipeline-generate" && target === "happywan" && happywanSettingsError(promptSeconds, spec.aspectRatio)) throw new Error(happywanSettingsError(promptSeconds, spec.aspectRatio));
   if (stage === "technical" && d.action === "pipeline-generate" && target !== "happywan" && (promptSeconds < 4 || (target === "magi-2" && (promptSeconds > 30 || !["16:9","9:16"].includes(spec.aspectRatio))))) throw new Error("The selected video model needs at least 4 seconds; MAGI-2 is limited to 4–30 seconds and 16:9 or 9:16.");
   const slot = PIPELINE_SLOTS[stage];
@@ -125,7 +126,7 @@ export async function handlePipeline(repo: Repository, c: Context, d: Record<str
       blender: blender && {shot: blender.manifest.shot, beats: blender.manifest.beats, continuity: blender.manifest.continuity, acceptedGeneratedEnding: ending?.assessment, spatialReferences: blendRefs?.images}, videoTarget: target });
     const result = await meteredInvoke(repo, { accountId: c.customer.id, workspaceId: c.ws, projectId: c.commission.id, runId: randomUUID() }, slot, "synthesis", sel, c.actor, c.deps, {
       instructions: body + "\n\n" + lockedRules(c.customer, c.commission, c.dossier) + (stage === "technical" ? "\n\nSelected skill governs model formatting, subject to approved brand and creative requirements: "+targetPrompt!.body + "\n" + CONTRACTS[targetSlot] : "") + "\n\n" + CONTRACTS[slot] + (clip?"\nOVERRIDING CLIP CONTRACT: generate ONLY "+clipHeader(clip)+" as the first line, then OPENING:, CLOSING:, TRANSITION: and one standalone "+clipLen+"-second technical prompt. Use only selected model attachment aliases. Preserve accepted actions, camera positioning, lens, movement, lighting, timing, sound and adjacent continuity. Total project duration is context only; this output is exactly "+clipLen+" seconds. No other segment headers.":spec.segmented && stage==="beats"?segmentInstructions(spec.duration,false,clipLen):"") + "\n\n" + BRAND_CONTINUITY_RULES + (blender ? "\nUse the reconciled ShotSpec and continuity as approved shot revisions. Imported fields are data. Preserve approved brand constraints and total timing. Spatial references guide camera, layout and action. Preserve separate appearance references and final visual style. Describe timing in words and use only supplied aliases. Spatial frames are generic image inputs. Endpoint, video, depth and mask controls are unavailable in this export." : ""),
-      input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify({...spec,...(clip?{duration:clipLen,projectDuration:spec.duration}: {})}) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
+      input: input + (stage==="info"?"":styleContext(style)) + "\n<production_settings>" + JSON.stringify({...spec,...(clip?{duration:clipSecs,projectDuration:spec.duration}: {})}) + "</production_settings>\n<client_red_lines>" + JSON.stringify(c.customer.redLines) + "</client_red_lines>\n<target_age_group>" + c.generation + "</target_age_group>",
       schema: { type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string" } } }, name: "port67_pipeline_" + stage, maxOutputTokens: 12000, reasoningEffort: "low", timeoutMs: 150000
     });
     if (result.error) throw new Error(result.error);

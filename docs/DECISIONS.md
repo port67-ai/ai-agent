@@ -132,3 +132,6 @@ FAC-VWS-030. PRD impact: none. Decision: keep the video production agent choice 
 ## PRODUCT-025 — Manual Blender and Claude round trip (CHG-0155)
 
 Approved by the owner in BL-001–BL-012. Use accepted creative stages as the source for a deterministic, versioned Claude prompt. Keep Blender and MCP in the producer's Claude session. Store versioned return metadata in the existing repository and files in private object storage. Apply approved revisions through the existing technical prompt path. The verified application contract for reference consumption is the ordered manual image export.
+
+## CHG-0157 — Any 5 second clip length, shorter last clip (15 December 2026)
+FAC-VWS-030. PRD impact: none for now. Decision: offer every multiple of 5 seconds up to the total instead of only 5, 10 and 15, and let the last clip be shorter when the length does not divide the total, rather than hiding lengths that do not divide it. Total must be divisible by 5 whenever clips are used, so no clip is under 5 seconds. Engine limits are checked against each clip's own length. Plans saved earlier are unchanged.

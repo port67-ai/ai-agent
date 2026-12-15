@@ -155,7 +155,7 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
       const entry = p?.[s.id];
       const creative = s.id === "story" || s.id === "scene" || s.id === "voice";
       const clipEntries=Object.values(p?.technicalClips||{});
-      const clipTotal=p?.segmented?p.duration/pipelineClipLength(p):0;
+      const clipTotal=p?.segmented?Math.ceil(p.duration/pipelineClipLength(p)):0;
       const clipAccepted=clipEntries.filter(x=>x.accepted).length;
       const clipStage=s.id==="technical"&&!!p?.segmented;
       const complete=clipStage?clipTotal>0&&clipAccepted===clipTotal:!!entry?.accepted;

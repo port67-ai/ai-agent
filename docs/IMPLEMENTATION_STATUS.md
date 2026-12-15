@@ -567,3 +567,4 @@ CHG-0154 updates package-lock.json so the security audit passes (websocket-drive
 Approved Blender assets can be reused within a project or explicitly shared within the same customer. Producers can approve actual generated ending frames for dependent clips; the existing manual adapters include those as generic image attachments.
 
 CHG-0156 clears the dependency audit locally with upstream patched packages. The live Blender, Claude MCP and Firebase Storage acceptance status is unchanged.
+CHG-0157 (FAC-VWS-030) offers clip lengths of every 5 seconds up to the total duration (45 seconds gives 5 to 45), with a shorter last clip when the length does not divide the total. Proposed and uncommitted.

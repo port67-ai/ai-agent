@@ -443,3 +443,5 @@ Branch `feature/blender-spatial-control` based on `a68ec35433a85b8b8fb24b1084230
 PR #113 includes project asset reuse with explicit same-customer sharing and accepted generated ending frames for dependent clips. Frame approval is bound to the exact accepted technical prompt and requires the actual output image supplied by the producer.
 
 10 December 2026, CHG-0156 on feature/blender-spatial-control, base 2f0c31d. Upstream transitive patches are available and locally pass npm run audit:security. Review PR #113 checks and use a test project for the live Claude MCP, Blender and Firebase Storage round trip.
+
+CHG-0157, proposed and uncommitted. Clip duration now lists every 5 seconds up to the total duration, plus Total duration (one prompt). If the length does not divide the total, the last clip is shorter, for example 45 seconds in 20 second clips ends with a 5 second clip. Total duration must be a multiple of 5 when you use clips. Changing the clip length means regenerating Project information and the beats.

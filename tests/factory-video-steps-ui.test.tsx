@@ -85,14 +85,22 @@ const magi = renderToStaticMarkup(<VideoAgentPicker value="magi-2" onChange={() 
 assert.match(magi, /aria-checked="true" class="w-agentpick-option selected"/);
 assert.doesNotMatch(magi, /to continue/);
 // CHG-0148: total duration or 5, 10 or 15 second clips, and aspect ratios with their best channels.
-const ps = (duration: number, clip: 0 | 5 | 10 | 15, ratio = "9:16") => renderToStaticMarkup(<ProductionSettings duration={duration} clip={clip} aspectRatio={ratio} disabled={false} onDuration={() => {}} onClip={() => {}} onRatio={() => {}} />);
+const ps = (duration: number, clip: number, ratio = "9:16") => renderToStaticMarkup(<ProductionSettings duration={duration} clip={clip} aspectRatio={ratio} disabled={false} onDuration={() => {}} onClip={() => {}} onRatio={() => {}} />);
 const ten = ps(30, 10);
 assert.match(ten, /<select aria-label="Clip duration">/);
-for (const label of ["Total duration \\(one prompt\\)", "5-second clips", "10-second clips", "15-second clips"]) assert.match(ten, new RegExp(`<option[^>]*>${label}</option>`));
+for (const label of ["Total duration \\(one prompt\\)", "5-second clips", "10-second clips", "15-second clips", "25-second clips", "30 seconds \\(one clip\\)"]) assert.match(ten, new RegExp(`<option[^>]*>${label}</option>`));
 assert.match(ten, /<option value="10" selected="">10-second clips<\/option>/);
 assert.match(ten, /3 clips: 0–10s · 10–20s · 20–30s\. 9:16 Vertical, best for Stories, Reels, TikTok, YouTube Shorts\./);
 assert.match(ps(15, 0, "16:9"), /One prompt for the full 15 seconds\. 16:9 Landscape, best for YouTube videos, presentations\./);
-assert.match(ps(25, 10), /role="alert">10-second clips need a total duration divisible by 10/);
+assert.match(ps(22, 10), /role="alert">10-second clips need a total duration divisible by 5/);
+assert.match(ps(25, 10), /3 clips: 0–10s · 10–20s · 20–25s/, "CHG-0157: the last clip is shorter");
+const fortyFive = ps(45, 15);
+for (const n of [5, 10, 15, 20, 25, 30, 35, 40]) assert.match(fortyFive, new RegExp(`<option value="${n}"[^>]*>${n}-second clips</option>`), `${n} second clips offered`);
+assert.match(fortyFive, /<option value="45"[^>]*>45 seconds \(one clip\)<\/option>/);
+assert.doesNotMatch(fortyFive, /<option value="50"/);
+assert.match(fortyFive, /3 clips: 0–15s · 15–30s · 30–45s/);
+assert.match(ps(45, 35), /5 clips|2 clips: 0–35s · 35–45s/);
+assert.match(ps(45, 35), /MAGI-2 takes 4 to 30 seconds per prompt, and clips here are 35/);
 assert.match(ten, /<select aria-label="Aspect ratio">/);
 for (const [r, best] of [["16:9", "Landscape: YouTube videos, presentations"], ["9:16", "Vertical: Stories, Reels, TikTok, YouTube Shorts"], ["1:1", "Square: Profile avatars, grid social feeds"], ["4:5", "Portrait: Vertical feed posts, such as Instagram portrait"], ["2.35:1", "Ultra-wide: Film and cinema"]])
   assert.match(ten, new RegExp(`<option value="${r.replace(".", "\\.")}"[^>]*>${r.replace(".", "\\.")} ${best}</option>`), r);
@@ -105,5 +113,5 @@ assert.match(fit45, /You choose the agent at the technical prompt\./);
 assert.match(ps(30, 10, "4:5"), /Video agents that fit: Seedance 2\.5\. HappyWan takes 16:9, 9:16, 1:1 only\. MAGI-2 takes 16:9 or 9:16 only\./);
 assert.match(ps(30, 10, "16:9"), /To use HappyWan(?:'|&#x27;)s single long prompt, choose Total duration \(one prompt\)\./);
 assert.doesNotMatch(ps(45, 0, "16:9"), /single long prompt/);
-assert.doesNotMatch(ps(25, 10), /engine-fit/, "invalid settings show only the fix");
+assert.doesNotMatch(ps(22, 10), /engine-fit/, "invalid settings show only the fix");
 console.log("video-steps-ui: all assertions passed");
