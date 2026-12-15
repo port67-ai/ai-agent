@@ -1,5 +1,23 @@
 # Blender-assisted video production
 
+## Step by step: who does what
+
+Each step has one input from you, one output, and one next step. The panel under **Technical generation prompt** shows a "Step N of 6" line that follows the handoff status, so the screen always says what to do next. Any problem appears in a red banner that stays until dismissed.
+
+| Step | You do | Where | Claude or the app does | You get | Next |
+|---|---|---|---|---|---|
+| 1. Generate the prompt | Tick **Enable Blender**, choose clip and mode, press **Generate Claude prompt**, then **Copy** or **Download** | Port67.ai | Builds the prompt from your approved project; copying opens the handoff (status: exported) | The Claude prompt | Step 2 |
+| 2. Build in Claude and Blender | Paste the prompt into Claude (desktop app, Blender connected). Review the stills and blockout video. Ask for changes until right | Claude | Claude inspects Blender, builds the scene, camera and blocking, renders previews | A previs you approve by eye | Step 3, or pause |
+| 2b. Pause (optional) | Type `SAVE BLENDER CHECKPOINT` in Claude. Paste its resume notes into **Checkpoint resume notes**, press **Record checkpoint** | Claude, then Port67.ai | Claude saves the .blend and writes resume notes | A saved checkpoint | Return later: open the .blend, tell Claude to resume, press **Resume external work** |
+| 3. Finalise | Type `FINALISE BLENDER HANDOFF` in Claude | Claude | Claude saves manifest.json and every file into one folder and zips it as `port67_blender_return_r<revision>.zip` | One zip and its path on your computer | Step 4 |
+| 4. Import | Press **Import return package** and choose the zip (or select manifest.json and all files together) | Port67.ai | Checks the manifest, then uploads each listed file by name; lists anything missing, refused or ignored | Status: received; warnings if any | Step 5 |
+| 5. Approve | Read the changes and continuity notes, upload any missing file, tick the continuity box, press **Approve reconciliation** | Port67.ai | Applies the approved revision (status: approved) | An approved Blender return | Step 6 |
+| 6. Technical prompt | Generate the technical prompt for the clip and download its ZIP | Port67.ai | Adds the approved stills as numbered image references and writes the camera and blocking into the prompt as words | The technical ZIP for Higgsfield | Upload to Higgsfield |
+
+What reaches Higgsfield: the approved still frames (as image references) and the camera, lens and movement as written text. The .blend, the build script and the blockout MP4 stay as your record. You may attach the MP4 yourself in Higgsfield as a video reference if the chosen engine accepts video; the application does not send it.
+
+If an import fails: scroll to the top of the page. The red banner names the field that did not match. The most common cause is a copied identity value (such as `sourceRevision` or `handoffId`) that differs from the exported prompt. Ask Claude to write the manifest again, copying the identity values exactly from section B of the prompt.
+
 ## Producer workflow
 
 1. Open **Video generation → Technical generation prompt** for an approved project and audience. Enable **Blender spatial control** and choose the clip and mode. Duration and aspect ratio come from the approved pipeline. FPS defaults to 24.

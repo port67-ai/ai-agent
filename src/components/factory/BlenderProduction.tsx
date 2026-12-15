@@ -20,6 +20,19 @@ function endingFrameUrl(cid: string, plan: VideoPlan, handoff: BlenderHandoff, q
     new URLSearchParams({handoff: handoff.id, ...query});
 }
 
+const FLOW = "Steps: 1 Generate the prompt, 2 Build in Claude and Blender, 3 Finalise, 4 Import the zip, 5 Approve, 6 Technical prompt.";
+export function blenderNextStep(status?: BlenderHandoff["status"]) {
+  switch (status) {
+    case undefined: case "abandoned": return "Step 1 of 6. Choose the clip and mode, then press Generate Claude prompt.";
+    case "generated": return "Step 1 of 6. Press Copy complete Claude prompt (or Download). That opens the handoff.";
+    case "exported": return "Step 2 of 6. Paste the prompt into Claude with Blender connected. Build and review the previs there. When happy, type FINALISE BLENDER HANDOFF in Claude.";
+    case "in-progress": return "Step 2 of 6. Work continues in Claude and Blender. When happy, type FINALISE BLENDER HANDOFF in Claude. To pause, type SAVE BLENDER CHECKPOINT.";
+    case "checkpoint": return "Paused. Open the saved project in Blender, tell Claude to resume using the notes below, then press Resume external work.";
+    case "received": return "Step 5 of 6. Check the changes below, upload any file marked missing, tick the continuity box, then press Approve reconciliation.";
+    case "approved": return "Step 6 of 6. Approved. Generate the technical prompt for this clip. The approved stills go into the technical ZIP as image references.";
+  }
+}
+
 export function blenderBlocked(plan: VideoPlan | null | undefined, clip: number) {
   const b = plan?.blender;
   return !!b?.enabled && b.history.some(h => h.id === b.active[String(clip)] && h.status !== "abandoned" && h.status !== "approved");
@@ -196,6 +209,7 @@ export function BlenderProduction({plan, cid, disabled, save, update, error}: {
   const reviewKey = r ? h?.id + ":" + r.manifest.returnedRevision : "";
   return <section className="f-panel w-stack" aria-label="Blender spatial control">
     <h3>Blender spatial control</h3>
+    {b?.enabled && <p className="f-small" data-testid="blender-next"><strong>{blenderNextStep(h?.status)}</strong> <span>{FLOW}</span></p>}
     {(message || error || !!issues.length) && <div ref={alertRef} className={"f-toast w-error " + (bad || error ? "error" : "f-toast-ok")} role={bad || error ? "alert" : "status"} tabIndex={-1}>
       <div>
         {error && <p><strong>Problem:</strong> {error}</p>}
