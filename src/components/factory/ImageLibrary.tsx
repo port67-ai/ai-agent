@@ -12,7 +12,7 @@ import { api, uploadFile } from "./workspace-api";
 import { AssetProfilePanel, type ProfileDraft } from "./AssetProfilePanel";
 
 // Project image library (CHG-0116): the characters, product, locations and props that prompts refer to as @name.
-export type LibraryImage = Omit<VideoImage, "storageKey">;
+export type LibraryImage = Omit<VideoImage, "storageKey"> & {downloadUrl?: string};
 const src = (cid: string, i: LibraryImage) => `/api/factory/video-images/${cid}/${i.commissionId}/file/${i.id}`;
 const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
