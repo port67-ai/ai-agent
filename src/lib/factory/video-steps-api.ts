@@ -15,7 +15,7 @@ import { effectivePrompt } from "./agent-settings";
 import { STEP_SLOT, instructionText, narrativeBrief, templateDef, type VideoStep } from "./video-steps";
 import { addChat, addReference, acceptReference, acceptSheet, addSheet, findPlan, planFor, removeReference, removeSheet, savePrompts, saveScript, storeParsed, updateReference, updateSheet } from "./video-steps-commands";
 import { runVideoStep, videoWorkspace } from "./video-steps-run";
-import { MAX_SCRIPT_ASSETS, imagesOf, scriptAssetIds } from "./video-images";
+import { DEFAULT_SHEET_ASSETS, imagesOf, scriptAssetIds } from "./video-images";
 import { renderVoiceReference } from "./video";
 import { handlePipeline, pipelineIsCurrent } from "./video-pipeline";
 
@@ -189,7 +189,7 @@ export async function handleVideo(request: Request, path: string[], a: Principal
     // CHG-0146: the project assets the script and sheets are written about. The script uses the producer's selection (or the saved one);
     // sheets use the saved script's selection, or without a script every person, product, location and prop image.
     const featuredIds = step === "script" ? scriptAssetIds(snapshot, commissionId, data.assetIds ?? existing?.script?.assetIds)
-      : step === "sheets" ? (existing?.script?.assetIds?.length ? existing.script.assetIds.filter((id) => library.some((i) => i.id === id)) : library.filter((i) => i.category !== "Scene").slice(0, MAX_SCRIPT_ASSETS).map((i) => i.id))
+      : step === "sheets" ? (existing?.script?.assetIds?.length ? existing.script.assetIds.filter((id) => library.some((i) => i.id === id)) : library.filter((i) => i.category !== "Scene").slice(0, DEFAULT_SHEET_ASSETS).map((i) => i.id))
       : [];
     if (step === "prompts" && !existing?.script) throw new Error("Save a script first. This step is written from it.");
     if (step === "sheets" && !existing?.script && !featuredIds.length) throw new Error("Upload a project asset or save a script first. Sheets are written from them.");
@@ -209,7 +209,7 @@ export async function handleVideo(request: Request, path: string[], a: Principal
     const body = (await effectivePrompt(repository, STEP_SLOT[step])).body;
     const revising = step === "script" && !!instruction && !!existing?.script && data.template === undefined;
     const images = library.map((i) => ({ name: i.name, description: i.description, title: i.title, category: i.category, locks: i.profile?.locks }));
-    const { parsed, model } = await runVideoStep(repository, { customer, commission, generation, plan: existing, dossier, images, style:styleOf(snapshot,commissionId), step, instruction: instruction || undefined, template: data.template as string | undefined, creative, revision,
+    const { parsed, model, assetsShortened } = await runVideoStep(repository, { customer, commission, generation, plan: existing, dossier, images, style:styleOf(snapshot,commissionId), step, instruction: instruction || undefined, template: data.template as string | undefined, creative, revision,
       featured: featured.map((i) => ({ name: i.name, description: i.description, title: i.title, category: i.category, profile: i.profile })), pictures }, actor, deps, body);
     let draft: unknown = null;
     const plan = await repository.mutate(ws, (db) => {
@@ -221,7 +221,8 @@ export async function handleVideo(request: Request, path: string[], a: Principal
       } else storeParsed(p, parsed, model, actor);
       return p;
     });
-    return json({ plan, draft, model, label });
+    const assetNotice = assetsShortened.length ? `${assetsShortened.length} of ${featured.length} asset profiles were shortened to keep the prompt a safe size (${assetsShortened.slice(0, 5).map((n) => "@" + n).join(", ")}${assetsShortened.length > 5 ? " and more" : ""}). The AI still saw their names and descriptions. Choose fewer assets for fuller profiles.` : "";
+    return json({ plan, draft, model, label, ...(assetNotice ? { assetNotice } : {}) });
   }
 
   const plan = await repository.mutate(ws, (db) => {

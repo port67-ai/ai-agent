@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AssetProfile, Database, VideoImage, VideoImageKind } from "./model";
+import { HAPPYWAN_MAX_IMAGES } from "./attachments";
 
 // Project image library for Video steps (CHG-0116). Pure rules over a Database; the caller persists it and stores the bytes.
 // Every image has a name, and the name is how prompts refer to it: @name. Names are unique within a project.
@@ -49,8 +50,12 @@ export function buildImage(db: Database, p: { id: string; commissionId: string; 
   if (title !== undefined && !category) throw new Error("Choose an image category");
   return { id: p.id, commissionId: p.commissionId, ...(title ? { title } : {}), ...(category ? { category } : {}), name: freeName(db, p.commissionId, title ?? String(p.name ?? "")), description: description(p.description), mime: p.mime, bytes: p.bytes, storageKey: p.storageKey, uploadedAt: now(), uploadedBy: p.actor };
 }
-/** CHG-0146: the project assets a script is about. At most MAX_SCRIPT_ASSETS, each an image of this project, no repeats. */
-export const MAX_SCRIPT_ASSETS = 8;
+/** CHG-0146: the project assets a script is about. At most MAX_SCRIPT_ASSETS, each an image of this project, no repeats.
+ *  CHG-0161: raised from 8 to the largest video model limit (HappyWan, 50). The video model is chosen after the script, so the script allows the largest limit;
+ *  the technical stage still enforces the chosen model's own limit (10 for MAGI-2 and Seedance 2.5). */
+export const MAX_SCRIPT_ASSETS = HAPPYWAN_MAX_IMAGES;
+/** Sheets drafted before a script exists start from this many person, product, location and prop images (unchanged from CHG-0146). */
+export const DEFAULT_SHEET_ASSETS = 8;
 export function scriptAssetIds(db: Database, commissionId: string, value: unknown): string[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > MAX_SCRIPT_ASSETS || value.some((x) => typeof x !== "string") || new Set(value).size !== value.length) throw new Error(`Choose up to ${MAX_SCRIPT_ASSETS} project assets for the script`);

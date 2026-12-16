@@ -63,6 +63,10 @@ const picker = renderToStaticMarkup(<ScriptAssets cid="cust" images={lib} value=
 assert.match(picker, /<legend>Project assets in this script<\/legend>/);
 assert.match(picker, /1 selected/);
 assert.match(picker, /<input type="checkbox" checked=""\/>/);
+assert.match(picker, /up to 50\./);
+assert.doesNotMatch(picker, /accept 10 attachments/, "no model hint at or under ten");
+const many = Array.from({ length: 11 }, (_, i) => ({ ...lib[0], id: "m" + i, name: "m" + i }));
+assert.match(renderToStaticMarkup(<ScriptAssets cid="cust" images={many} value={many.map((i) => i.id)} onChange={() => {}} disabled={false} />), /MAGI-2 and Seedance 2\.5 accept 10 attachments per generation, HappyWan up to 50/);
 assert.match(picker, /Product · @bottle/);
 assert.match(picker, /No detailed profile/);
 assert.match(renderToStaticMarkup(<ScriptAssets cid="cust" images={[{ ...lib[0], profile: { detail: "Clear glass", filming: "", locks: "", unknowns: "", source: "ai", by: "a", at: "t" } }]} value={[]} onChange={() => {}} disabled={false} />), /title="Clear glass">Detailed profile</);
