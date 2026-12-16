@@ -11,8 +11,8 @@ async function main() {
   process.env.PORT67_DEMO_DATA_DIR = join(directory, "demo");
   process.env.PORT67_PROVIDER_RETRY = "off";
   const { repository } = await import("../src/lib/factory/repository");
-  const { runVideoStep, assetsBlock, ASSET_RULE } = await import("../src/lib/factory/video-steps-run");
-  const { scriptAssetIds, MAX_SCRIPT_ASSETS } = await import("../src/lib/factory/video-images");
+  const { runVideoStep, assetsBlock, assetsListing, ASSET_BLOCK_BUDGET, ASSET_RULE } = await import("../src/lib/factory/video-steps-run");
+  const { scriptAssetIds, MAX_SCRIPT_ASSETS, DEFAULT_SHEET_ASSETS } = await import("../src/lib/factory/video-images");
   const { saveScript } = await import("../src/lib/factory/video-steps-commands");
   const { invokeProvider } = await import("../src/lib/factory/providers");
   type Db = import("../src/lib/factory/model").Database;
@@ -28,16 +28,40 @@ async function main() {
   assert.match(block, /- @model \[Person\]: Woman in her 30s, dark bob \(no picture attached; use the description\)/);
   assert.match(block, /The picture attached to this message shows them/);
   assert.equal(assetsBlock([], []), "");
+  // CHG-0162: the size guard. A small selection is listed in full and nothing is shortened.
+  const profile = (n: number) => ({ detail: "D".repeat(n), filming: "F".repeat(1000), locks: "never recolour\nnever remove the lid" });
+  const small = assetsListing([{ ...featured[0], profile: profile(4000) }], []);
+  assert.deepEqual(small.shortened, []);
+  assert.match(small.block, /Detailed description: D{4000}/);
+  assert.match(small.block, /Never change: never recolour; never remove the lid/);
+  // Fifty assets with maximum profiles stay inside the budget (plus the fixed wrapper), keep every asset, and shorten the later ones.
+  const fifty = Array.from({ length: 50 }, (_, i) => ({ name: "a" + i, category: "Product", description: "Asset " + i, profile: { ...profile(4000), filming: "F".repeat(2500) } }));
+  const big = assetsListing(fifty, []);
+  assert.ok(big.block.length <= ASSET_BLOCK_BUDGET + 600, "block " + big.block.length);
+  for (let i = 0; i < 50; i++) assert.match(big.block, new RegExp(`- @a${i} \\[Product\\]: Asset ${i} `), "asset " + i + " is kept");
+  assert.ok(big.shortened.length > 0 && big.shortened.length < 50, "some profiles are shortened, the first ones are not");
+  assert.ok(!big.shortened.includes("a0"), "the producer's first asset keeps its full profile");
+  assert.ok(big.shortened.includes("a49"), "the last asset is shortened");
+  assert.match(big.block, /Detailed profile shortened to keep the prompt a safe size/);
+  assert.match(big.block, /Never change: never recolour; never remove the lid\n  \(Detailed profile shortened/, "a shortened profile keeps its never-change list when it fits");
+  // Even when the budget is tiny every asset keeps its name and description.
+  const tiny = assetsListing(fifty, [], 100);
+  assert.equal(tiny.shortened.length, 50);
+  assert.match(tiny.block, /- @a49 \[Product\]: Asset 49 /);
+
   for (const k of ["Never call a branded product unbranded", "closure, cap or lid", "never change its colour, shape or parts", "follow the picture"]) assert.ok(ASSET_RULE.includes(k), k);
 
-  // Asset selection: only this project's images, no repeats, at most eight.
+  // Asset selection: only this project's images, no repeats, at most 50 (the largest video model limit).
   const img = (id: string, commissionId = "p1") => ({ id, commissionId, name: id, description: "", mime: "image/png", bytes: 10, storageKey: "k", uploadedAt: "t", uploadedBy: "a" });
   const db = { videoImages: [img("a"), img("b"), img("x", "other"), ...Array.from({ length: 9 }, (_, i) => img("n" + i))] } as unknown as Db;
   assert.deepEqual(scriptAssetIds(db, "p1", ["b", "a"]), ["b", "a"], "order is kept");
   assert.deepEqual(scriptAssetIds(db, "p1", undefined), []);
+  assert.equal(MAX_SCRIPT_ASSETS, 50, "CHG-0161: the script allows the HappyWan limit");
+  assert.equal(DEFAULT_SHEET_ASSETS, 8, "sheets without a script still start from eight");
+  assert.equal(scriptAssetIds({ videoImages: Array.from({ length: 50 }, (_, i) => img("m" + i)) } as unknown as Db, "p1", Array.from({ length: 50 }, (_, i) => "m" + i)).length, 50, "fifty assets are accepted");
   assert.throws(() => scriptAssetIds(db, "p1", ["x"]), /Image not found/, "another project's image is refused");
-  assert.throws(() => scriptAssetIds(db, "p1", ["a", "a"]), /up to 8/);
-  assert.throws(() => scriptAssetIds(db, "p1", Array.from({ length: MAX_SCRIPT_ASSETS + 1 }, (_, i) => "n" + i)), /up to 8/);
+  assert.throws(() => scriptAssetIds(db, "p1", ["a", "a"]), /up to 50/);
+  assert.throws(() => scriptAssetIds(db, "p1", Array.from({ length: MAX_SCRIPT_ASSETS + 1 }, (_, i) => "n" + i)), /up to 50/);
   const plan = { references: [], sheets: [], chat: [] } as unknown as import("../src/lib/factory/model").VideoPlan;
   saveScript(plan, { title: "Glow", creativeBrief: "Night out", narrative: "She arrives." }, "jed", ["b"]);
   assert.deepEqual(plan.script?.assetIds, ["b"]);
