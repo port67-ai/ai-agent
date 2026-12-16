@@ -9,6 +9,7 @@ import { VIDEO_SKILLS } from "@/lib/factory/video-prompt-skills";
 import { VideoAgentPicker, savedTarget } from "./VideoAgentPicker";
 import { BlenderProduction, approvedFrames, blenderBlocked, spatialReferenceReport } from "./BlenderProduction";
 import { ClipTechnical } from "./ClipTechnical";
+import { AllOutputs } from "./AllOutputs";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { useState } from "react";
 import { CheckCircle2, ChevronDown, Copy, Lock, Sparkles } from "lucide-react";
@@ -188,6 +189,7 @@ export function VideoPipelineSection({ plan, cid, images, busy, onSave, onClipSa
           {settingsChanged && s.id === "info" && <p className="f-callout">Production settings changed. Regenerate project information before continuing.</p>}
           {!creative&&!(s.id==="technical"&&p?.segmented)&&<div><button type="button" className="f-button" disabled={busy || !!running || !validDuration || (s.id==="technical" && (!videoTarget || tooMany || blenderBlocked(plan, 0)))} onClick={() => void generate(s.id)}><Sparkles size={15}/> {running === s.id ? "Generating…" : entry ? "Regenerate " + s.title.toLowerCase() : s.button}</button></div>}
           {entry && !(s.id==="technical"&&p?.segmented) && <Output key={entry.revision} entry={entry} stage={s.id} segmentedDuration={p?.segmented?p.duration:undefined} clipLength={pipelineClipLength(p)||5} busy={busy} allowAccept={!settingsChanged && !(s.id === "technical" && (selectedChanged || targetChanged))} onAccept={text => void accept(s.id,entry,text)}/>}
+          {s.id === "technical" && plan && <AllOutputs plan={plan} cid={cid} images={images} busy={busy}/>}
         </div>}
       </section>};
     })}/>
