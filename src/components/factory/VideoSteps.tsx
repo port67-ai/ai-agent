@@ -75,11 +75,14 @@ export function VideoSteps({ section, initialCustomer = "", initialProject = "",
   async function saveClip(payload:Record<string,unknown>){let result:VideoPlan|undefined;await run(async()=>{result=(await api<{plan:VideoPlan}>(base,payload)).plan;setPlan(result);},"Saved.");return result;}
   const generate = async (step: "references" | "script" | "sheets" | "prompts", extra: Record<string, unknown> = {}) => {
     setGenerating(true);
-    await run(async () => {
-      const d = await api<{ plan: VideoPlan; draft?: ScriptSeed | null }>(base, { action: "generate", step, ...extra });
+    let assetNotice = "";
+    const ok = await run(async () => {
+      const d = await api<{ plan: VideoPlan; draft?: ScriptSeed | null; assetNotice?: string }>(base, { action: "generate", step, ...extra });
+      assetNotice = d.assetNotice || "";
       setPlan(d.plan);
       if (step === "script" && d.draft) setSeed({ ...d.draft, n: Date.now() });
     }, step === "script" ? "Draft ready in the editor. Check it, then press Save script." : "Done. Review the results below.");
+    if (ok && assetNotice) setNotice((n) => `${n} ${assetNotice}`.trim());
     setGenerating(false);
   };
   const props = { plan, busy, generating, onSave: save, onGenerate: generate };

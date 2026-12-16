@@ -8,6 +8,7 @@ import { AgentPopout } from "./AgentPopout";
 import { Field } from "./shared";
 import { CopyName, type LibraryImage } from "./ImageLibrary";
 import { mentions } from "@/lib/factory/video-images";
+import { HAPPYWAN_MAX_IMAGES, MAX_ATTACHMENTS } from "@/lib/factory/attachments";
 
 // The four sections of Video steps (CHG-0115). Presentational: the container owns the requests and the plan.
 type Save = (action: string, payload: Record<string, unknown>) => Promise<boolean>;
@@ -83,7 +84,8 @@ export function ReferencesSection({ plan, busy, generating, onSave, onGenerate }
 
 // ---------------- Scripting ----------------
 export type ScriptSeed = { title: string; creativeBrief: string; narrative: string; assetIds?: string[] };
-const MAX_SCRIPT_ASSETS = 8;
+// CHG-0161: the script allows the largest video model limit (HappyWan, 50); MAGI-2 and Seedance 2.5 take 10 per generation.
+const MAX_SCRIPT_ASSETS = HAPPYWAN_MAX_IMAGES;
 /** CHG-0146: choose the project assets the script is about. Their pictures and descriptions go to the AI so the script names the real, branded items. */
 export function ScriptAssets({ cid, images, value, onChange, disabled }: { cid: string; images: LibraryImage[]; value: string[]; onChange: (ids: string[]) => void; disabled: boolean }) {
   const known = value.filter((id) => images.some((i) => i.id === id));
@@ -92,6 +94,7 @@ export function ScriptAssets({ cid, images, value, onChange, disabled }: { cid: 
       <legend>Project assets in this script</legend>
       {images.length === 0 ? <p className="f-callout">No project assets yet. Upload the product, people and places in Project assets first, so the script describes the real items.</p> : <>
         <p className="f-small">Tick the assets this story is about, up to {MAX_SCRIPT_ASSETS}. The AI sees their pictures, descriptions and detailed profiles, describes them exactly by @name, and uses their filming notes for camera, light, colour and setting. {known.length} selected.</p>
+        {known.length > MAX_ATTACHMENTS && <p className="f-small">MAGI-2 and Seedance 2.5 accept {MAX_ATTACHMENTS} attachments per generation, HappyWan up to {HAPPYWAN_MAX_IMAGES}. With more than {MAX_ATTACHMENTS} selected, choose HappyWan or pick the assets for each clip at the technical stage.</p>}
         {images.some((i) => !i.profile) && <p className="f-small">Assets marked &quot;No detailed profile&quot; can be described with AI in Project assets first, for a more specific script.</p>}
         <div className="w-scriptassets">{images.map((i) => {
           const on = known.includes(i.id);
