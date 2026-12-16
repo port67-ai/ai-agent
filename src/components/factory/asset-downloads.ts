@@ -42,3 +42,26 @@ export async function downloadAssets(cid:string,images:LibraryImage[],name:strin
  for(const x of plan.texts)files.push({name:x.name,data:enc.encode(x.text)});
  saveBlob(safe(name)+".zip",zipBytes(files));
 }
+/** CHG-0160: one ZIP holding several ordered packages, one folder each, plus a START-HERE.txt. Each package keeps its own numbering and aliases. */
+export type PackageSpec={folder:string;images:LibraryImage[];extras:{name:string;text:string}[];target:AliasTarget};
+export function preparePackages(specs:PackageSpec[]){
+ const total=specs.reduce((n,s)=>n+s.images.reduce((m,i)=>m+i.bytes,0),0);
+ if(total>150*1024*1024)throw Error("The pictures come to more than 150 MB. Download the clips one at a time from each clip's own download button.");
+ return specs.map(spec=>{const prefix=spec.folder?spec.folder+"/":"";const plan=prepareDownload(spec.images,spec.extras,true,spec.target);
+  return {images:spec.images,filenames:plan.filenames.map(f=>prefix+f),manifestName:prefix+"asset-manifest.txt",manifest:plan.manifest,texts:plan.texts};});
+}
+export async function downloadPackages(cid:string,specs:PackageSpec[],name:string,readme:string){
+ const prepared=preparePackages(specs);
+ const enc=new TextEncoder(),files:FileEntry[]=[{name:"START-HERE.txt",data:enc.encode(readme)}];
+ const cache=new Map<string,Uint8Array>();
+ for(const pkg of prepared){
+  for(const [index,i] of pkg.images.entries()){
+   let data=cache.get(i.id);
+   if(!data){const r=await fetch(assetUrl(cid,i),{cache:"no-store"});if(!r.ok)throw Error("Unable to download "+i.name);data=new Uint8Array(await r.arrayBuffer());cache.set(i.id,data);}
+   files.push({name:pkg.filenames[index],data});
+  }
+  files.push({name:pkg.manifestName,data:enc.encode(pkg.manifest)});
+  for(const x of pkg.texts)files.push({name:x.name,data:enc.encode(x.text)});
+ }
+ saveBlob(safe(name)+".zip",zipBytes(files));
+}

@@ -10,7 +10,7 @@ The panel shows five steps and one instruction for the one you are on. Problems 
 | 2. Build in Claude | Paste into Claude with Blender connected. Review. Ask for changes. Type `FINALISE BLENDER HANDOFF` | One zip, path given by Claude |
 | 3. Import zip | Port67.ai: Import return package, choose the zip | Manifest checked, files uploaded, any problems listed |
 | 4. Approve | Check the changes, upload any missing file, link each unresolved dependency to a Project Asset (or mark it not used), tick continuity, Approve | Approved Blender return |
-| 5. Use | Generate the technical prompt, download the ZIP, upload to Higgsfield | Stills and written camera moves reach Higgsfield |
+| 5. Use | Generate and accept the technical prompt, then press Download all outputs at the bottom and follow START-HERE.txt | Stills and written camera moves reach the video tool |
 
 To pause in step 2, type `SAVE BLENDER CHECKPOINT`, paste the notes into Port67.ai and press Record checkpoint. To resume, reopen the project in Blender, tell Claude, then press Resume external work.
 
