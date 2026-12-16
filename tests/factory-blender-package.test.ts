@@ -61,7 +61,13 @@ function zip(entries: {name: string; data: Buffer; deflate?: boolean}[]) {
     current: "beat", previous: null, next: null, context: {}} as never, blenderSettings, {} as never, "h1");
   assert.match(prompt, /Package for one-step upload/);
   assert.match(prompt, /port67_blender_return_r<returnedRevision>\.zip/);
-  assert.equal(BLENDER_TEMPLATE, "1.1.0");
+  assert.equal(BLENDER_TEMPLATE, "1.2.0");
+  assert.match(prompt, /Reference pre-flight, before any Blender work/);
+  assert.match(prompt, /Model from it/);
+  assert.match(prompt, /Style only/);
+  assert.match(prompt, /Not used in this scene/);
+  assert.match(prompt, /Do not start building until the user has answered/);
+  assert.match(prompt, /do not ask the user to upload it again/);
   void connectedBeats;
   console.log("Blender package: zip reading, junk skipped, damaged and oversize zips refused, manifest and file matching, prompt asks for one zip.");
 })().catch(error => {console.error(error); process.exitCode = 1;});

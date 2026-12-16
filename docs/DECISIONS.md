@@ -139,3 +139,7 @@ FAC-VWS-030. PRD impact: none for now. Decision: offer every multiple of 5 secon
 ## CHG-0158 — Zip package upload for Blender returns
 
 FAC-VWS-030. PRD impact: none for now. Decision: unpack the zip in the browser and reuse the existing per-file upload endpoint and its validation, rather than adding a server zip endpoint, so no new server trust surface or dependency is added. Claude is asked to build the zip because it already runs Python on the producer's computer through Blender. Errors are made impossible to miss by a sticky banner and a global catch, rather than by relying on each screen to render its own message.
+
+## CHG-0159 — Resolve Blender dependencies by choosing an existing Project Asset
+
+FAC-VWS-030. PRD impact: none for now. Decision: a dependency Claude cannot check is resolved in Port67.ai by selecting an image already in Project Assets (or marking it not used), stored beside the return as a server-stamped resolution, rather than by uploading the file again or editing the manifest. Reasons: the producer already holds the image in Project Assets; the manifest stays exactly what Claude returned, so history is unchanged; and the server can validate the choice against the project's own library. The pre-flight in the Claude prompt is a second, earlier control so fewer dependencies are missing at all. Alternatives rejected: auto-resolving when an ID matches (the producer should attest), and a new manifest status (a schema change for no gain).

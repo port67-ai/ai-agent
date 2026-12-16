@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { VideoPlan, VideoTarget } from "@/lib/factory/model";
 import type { BlenderSettings } from "@/lib/factory/blender-prompt";
 import { CHECKPOINT, FINALISE, requiredOutputs } from "@/lib/factory/blender-prompt";
-import { blenderCapabilities, blenderInputs, missingPackage, shotChanges, type BlenderHandoff, type BlenderReturn } from "@/lib/factory/blender-handoff";
+import { blenderCapabilities, blenderInputs, missingFiles, missingPackage, shotChanges, type BlenderHandoff, type BlenderReturn } from "@/lib/factory/blender-handoff";
 import type { projectBlenderAssets } from "@/lib/factory/blender-production";
 import { pipelineClipLength } from "@/lib/factory/video-segments";
 import { collectPackage, findManifest, matchOutputs } from "@/lib/factory/blender-package";
@@ -93,8 +93,46 @@ function PromptPreview({prompt}: {prompt: string}) {
   </details>;
 }
 
-export function BlenderProduction({plan, cid, disabled, save, update, error}: {
-  plan: VideoPlan; cid: string; disabled: boolean; save: Save; update?: (plan: VideoPlan) => void; error?: string;
+export function DependencyLinks({r, images, cid, editable, locked, onResolve}: {
+  r: BlenderReturn; images: LibraryImage[]; cid: string; editable: boolean; locked: boolean;
+  onResolve: (dependencyId: string, choice: string) => void;
+}) {
+  const dependencies = r.manifest.dependencies.filter(d => d.status === "missing");
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  if (!dependencies.length) return null;
+  const saved = (id: string) => {
+    const resolution = r.resolutions?.[id];
+    return resolution ? (resolution.kind === "asset" ? resolution.imageId : "not-used") : images.some(i => i.id === id) ? id : "";
+  };
+  return <fieldset className="w-stack" data-testid="blender-dependencies">
+    <legend>Dependencies to resolve</legend>
+    <p className="f-small">Claude could not check these files. Link each one to an image already in Project Assets, so nothing is uploaded again. Choose Not used in this scene if it does not apply.</p>
+    {dependencies.map(dependency => {
+      const known = images.find(i => i.id === dependency.assetId);
+      const choice = chosen[dependency.assetId] ?? saved(dependency.assetId);
+      const picked = images.find(i => i.id === choice);
+      const resolution = r.resolutions?.[dependency.assetId];
+      const linked = resolution?.kind === "asset" ? images.find(i => i.id === resolution.imageId) : undefined;
+      return <div key={dependency.assetId} className="w-stack">
+        <strong>{known ? known.title || known.name : dependency.assetId}</strong>
+        <span className="f-small">{dependency.detail}</span>
+        <label className="f-field">Project asset<select value={choice} disabled={locked || !editable}
+          onChange={e => setChosen(old => ({...old, [dependency.assetId]: e.target.value}))}>
+          <option value="">Choose a project asset</option>
+          {images.map(i => <option key={i.id} value={i.id}>{i.title || i.name} · {i.category || "Uncategorised"} · @{i.name}</option>)}
+          <option value="not-used">Not used in this scene</option>
+        </select></label>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {picked && <img loading="lazy" width={96} src={`/api/factory/video-images/${cid}/${picked.commissionId}/file/${picked.id}`} alt={picked.title || picked.name}/>}
+        <button type="button" className="f-button" disabled={locked || !editable || !choice} onClick={() => onResolve(dependency.assetId, choice)}>{resolution ? "Update link" : "Link asset"}</button>
+        {resolution && <p role="status">{resolution.kind === "not-used" ? "Marked not used in this scene." : `Linked to ${linked ? linked.title || linked.name : resolution.imageId}.`}</p>}
+      </div>;
+    })}
+  </fieldset>;
+}
+
+export function BlenderProduction({plan, cid, disabled, save, update, error, images = []}: {
+  plan: VideoPlan; cid: string; disabled: boolean; save: Save; update?: (plan: VideoPlan) => void; error?: string; images?: LibraryImage[];
 }) {
   const b = plan.blender, p = plan.pipeline;
   const length = pipelineClipLength(p);
@@ -277,7 +315,10 @@ export function BlenderProduction({plan, cid, disabled, save, update, error}: {
         </>}
         {r && <section className="w-stack" aria-label="Production reconciliation">
           <h4>Production reconciliation · return {r.manifest.returnedRevision}</h4>
-          {missingPackage(h, r).length > 0 && <ul>{missingPackage(h, r).map(problem => <li key={problem}>{problem}</li>)}</ul>}
+          {missingFiles(h, r).length > 0 && <ul>{missingFiles(h, r).map(problem => <li key={problem}>{problem}</li>)}</ul>}
+          <DependencyLinks key={reviewKey} r={r} images={images} cid={cid} editable={h.status === "received"} locked={locked}
+            onResolve={(dependencyId, choice) => action("blender-resolve", {revision: r.manifest.returnedRevision, dependencyId,
+              ...(choice === "not-used" ? {notUsed: true} : {imageId: choice})})}/>
           <dl>{shotChanges(h.original, r.manifest.shot).map(change => <div key={change.field}>
             <dt><strong>{change.field}</strong></dt><dd>Original: {change.before}</dd><dd>Returned: {change.after}</dd><dd>Review: {change.review}</dd>
           </div>)}</dl>
