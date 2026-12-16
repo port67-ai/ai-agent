@@ -25,17 +25,38 @@ export type ProviderResult={text:string;usage:Record<string,number>;rawUsage?:un
 const redact = (v: unknown) => String(v ?? '').replace(/(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|Bearer\s+\S+|key=\S+)/g, '[redacted]').replace(/\s+/g, ' ').trim().slice(0, 220);
 const detail = (d: { error?: { message?: unknown; status?: unknown } | string; message?: unknown } | undefined) => redact(typeof d?.error === 'string' ? d.error : d?.error?.message ?? d?.error?.status ?? d?.message);
 // A provider that is briefly overloaded (429, 500, 502, 503, 504) is retried twice with a short wait. A failed call returns no output and costs nothing.
+export type Effort='low'|'medium'|'high'|'xhigh';
 const TRANSIENT=/^AI provider returned (429|500|502|503|504)\b/;
-export async function invokeProvider(s:ProviderSelection,request0:{instructions:string;input:string;schema?:unknown;name?:string;research?:boolean;videoUrl?:string;image?:{mime:string;base64:string};images?:{mime:string;base64:string}[];maxOutputTokens?:number;reasoningEffort?:'low'|'medium'|'high';timeoutMs?:number}):Promise<ProviderResult>{
- let result=await invokeOnce(s,request0);
+export async function invokeProvider(s:ProviderSelection,request0:{instructions:string;input:string;schema?:unknown;name?:string;research?:boolean;videoUrl?:string;image?:{mime:string;base64:string};images?:{mime:string;base64:string}[];maxOutputTokens?:number;reasoningEffort?:Effort;timeoutMs?:number}):Promise<ProviderResult>{
+
+ // CHG-0163: some OpenAI models (for example gpt-5.5-pro) refuse the reasoning effort an agent asks for. Use the nearest level the model supports.
+ const effortKey=(effort:string)=>`${s.provider}:${s.model}:${effort}`;
+ let request:typeof request0=request0;
+ const known=request0.reasoningEffort&&s.provider==='openai'?effortFixes.get(effortKey(request0.reasoningEffort)):undefined;
+ if(known)request={...request0,reasoningEffort:known};
+ let result=await invokeOnce(s,request);
+ const fix=request.reasoningEffort&&s.provider==='openai'?nearestSupportedEffort(result.error,request.reasoningEffort):undefined;
+ if(fix&&fix!==request.reasoningEffort){effortFixes.set(effortKey(request0.reasoningEffort!),fix);request={...request0,reasoningEffort:fix};result=await invokeOnce(s,request);}
  for(const wait of (process.env.PORT67_PROVIDER_RETRY_MS||'3000,8000').split(',').map(Number).filter(n=>Number.isFinite(n)&&n>=0).slice(0,3)){
   if(!result.error||!TRANSIENT.test(result.error)||process.env.PORT67_PROVIDER_RETRY==='off')break;
   await new Promise(r=>setTimeout(r,wait));
-  result=await invokeOnce(s,request0);
+  result=await invokeOnce(s,request);
  }
  return result;
 }
-async function invokeOnce(s:ProviderSelection,request0:{instructions:string;input:string;schema?:unknown;name?:string;research?:boolean;videoUrl?:string;image?:{mime:string;base64:string};images?:{mime:string;base64:string}[];maxOutputTokens?:number;reasoningEffort?:'low'|'medium'|'high';timeoutMs?:number}):Promise<ProviderResult>{
+const EFFORT_ORDER=['none','minimal','low','medium','high','xhigh'];
+/** Remembered per model for this server process, so the refused first call happens at most once. */
+const effortFixes=new Map<string,Effort>();
+/** When OpenAI says the requested effort is not supported, the lowest supported level at or above it, else the highest supported one. */
+export function nearestSupportedEffort(error:string|undefined,wanted:string):Effort|undefined{
+ if(!error)return undefined;
+ const m=/Unsupported value: '(\w+)' is not supported with the '[^']+' model\. Supported values are: ([^;]*)/i.exec(error);
+ if(!m||m[1]!==wanted)return undefined;
+ const supported=(m[2].match(/'(\w+)'/g)||[]).map(x=>x.slice(1,-1)).filter(x=>EFFORT_ORDER.includes(x)).sort((a,b)=>EFFORT_ORDER.indexOf(a)-EFFORT_ORDER.indexOf(b));
+ if(!supported.length)return undefined;
+ return (supported.find(x=>EFFORT_ORDER.indexOf(x)>=EFFORT_ORDER.indexOf(wanted))||supported[supported.length-1]) as Effort;
+}
+async function invokeOnce(s:ProviderSelection,request0:{instructions:string;input:string;schema?:unknown;name?:string;research?:boolean;videoUrl?:string;image?:{mime:string;base64:string};images?:{mime:string;base64:string}[];maxOutputTokens?:number;reasoningEffort?:Effort;timeoutMs?:number}):Promise<ProviderResult>{
  const request={...request0,instructions:applySkill(request0.instructions)};
  // CHG-0146: one image (style reference) or several (project assets for the script and sheets), in the order given.
  const pics=[...(request.image?[request.image]:[]),...(request.images||[])];

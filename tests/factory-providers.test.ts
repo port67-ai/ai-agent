@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {providerSelection, providerConfigured, safeProviderConfiguration, invokeProvider} from '../src/lib/factory/providers';
+import {providerSelection, providerConfigured, safeProviderConfiguration, invokeProvider, nearestSupportedEffort} from '../src/lib/factory/providers';
 async function main(){
 process.env.PORT67_PROVIDER_RETRY='off';
 assert.throws(()=>providerSelection('research',{PORT67_RESEARCH_PROVIDER:'deepseek'}),/grounded/);
@@ -42,5 +42,21 @@ const stuck=await invokeProvider({provider:'openai',model:'m',key:'secret'},{ins
 tries=0;globalThis.fetch=async()=>{tries++;return Response.json({error:{message:'bad key'}},{status:401})};
 await invokeProvider({provider:'openai',model:'m',key:'secret'},{instructions:'x',input:'y'});assert.equal(tries,1,'authentication errors are not retried');
 delete process.env.PORT67_PROVIDER_RETRY_MS;
+// CHG-0163: a model that refuses the requested reasoning effort is called again with the nearest level it supports, and the choice is remembered.
+const refusal="Unsupported value: 'low' is not supported with the 'gpt-5.5-pro' model. Supported values are: 'medium', 'high', and 'xhigh'.";
+assert.equal(nearestSupportedEffort(`AI provider returned 400: ${refusal}; no output accepted`,'low'),'medium');
+assert.equal(nearestSupportedEffort(`AI provider returned 400: ${refusal}; no output accepted`,'high'),undefined,'only the refused value is replaced');
+assert.equal(nearestSupportedEffort("Unsupported value: 'xhigh' is not supported with the 'm' model. Supported values are: 'low' and 'medium'.",'xhigh'),'medium','above the range falls to the highest supported');
+assert.equal(nearestSupportedEffort('AI provider returned 503: busy; no output accepted','low'),undefined);
+assert.equal(nearestSupportedEffort(undefined,'low'),undefined);
+const efforts:(string|undefined)[]=[];
+globalThis.fetch=async(_u,init)=>{const b=JSON.parse(String((init as RequestInit).body));efforts.push(b.reasoning?.effort);return b.reasoning?.effort==='low'?Response.json({error:{message:refusal}},{status:400}):Response.json({output:[{content:[{type:'output_text',text:'{}'}]}],usage:{input_tokens:1,output_tokens:1}})};
+const pro={provider:'openai' as const,model:'gpt-5.5-pro',key:'secret'};
+const fixed=await invokeProvider(pro,{instructions:'x',input:'y',reasoningEffort:'low'});
+assert.equal(fixed.error,undefined);assert.deepEqual(efforts,['low','medium'],'refused once, then medium');
+efforts.length=0;await invokeProvider(pro,{instructions:'x',input:'y',reasoningEffort:'low'});
+assert.deepEqual(efforts,['medium'],'remembered: no second refused call');
+efforts.length=0;await invokeProvider({provider:'openai',model:'gpt-5.5',key:'secret'},{instructions:'x',input:'y',reasoningEffort:'low'});
+assert.equal(efforts[0],'low','other models are not changed');
 console.log('provider adapters passed');}
 main().catch(e=>{console.error(e);process.exitCode=1});
