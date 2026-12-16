@@ -138,11 +138,27 @@ async function main() {
   assert.match(adjacent.prompt, /Actual sensor at datum/);
   assert.equal(adjacent.source.precedingApproval.endingFrameId, endingReview.id);
   assert.equal((await blend("export", {id: adjacent.id})).status, 200);
-  assert.equal((await blend("receive", {id: adjacent.id, manifest: blenderReturn(adjacent)})).status, 200);
+  // A dependency Claude could not check blocks approval until the producer links it or marks it not used.
+  const withDependency = {...blenderReturn(adjacent), dependencies: [{assetId: "reference-sheet", status: "missing" as const, detail: "Descriptor only"}]};
+  assert.equal((await blend("receive", {id: adjacent.id, manifest: withDependency})).status, 200);
   for (const [role, bytes] of Object.entries(blenderBytes)) {
     assert.equal((await file(role, bytes, undefined, adjacent.id, 1)).status, 201, role);
   }
-  assert.equal((await blend("approve", {id: adjacent.id, revision: 1, continuityReviewed: true})).status, 200);
+  const approveAdjacent = () => blend("approve", {id: adjacent.id, revision: 1, continuityReviewed: true});
+  assert.equal((await approveAdjacent()).status, 400, "an unresolved dependency blocks approval");
+  const resolve = (extra: Record<string, unknown>) => blend("resolve", {id: adjacent.id, revision: 1, dependencyId: "reference-sheet", ...extra});
+  assert.equal((await resolve({imageId: "not-in-this-project"})).status, 400, "only this project's Project Assets can be linked");
+  assert.equal((await blend("resolve", {id: adjacent.id, revision: 1, dependencyId: "unknown", notUsed: true})).status, 400);
+  assert.equal((await blend("resolve", {id: adjacent.id, revision: 9, dependencyId: "reference-sheet", notUsed: true})).status, 400);
+  assert.equal((await resolve({notUsed: true, imageId: "x"})).status, 400);
+  assert.equal((await resolve({})).status, 400);
+  assert.equal((await approveAdjacent()).status, 400, "failed link attempts resolve nothing");
+  const resolved = await resolve({notUsed: true});
+  assert.equal(resolved.status, 200);
+  const resolution = (await resolved.json()).plan.blender.history[1].returns[0].resolutions["reference-sheet"];
+  assert.equal(resolution.kind, "not-used");
+  assert.ok(resolution.resolvedAt && resolution.resolvedBy, "the producer and time are recorded by the server");
+  assert.equal((await approveAdjacent()).status, 200);
   override = {text: "SEGMENT 02 [10-20s]\nOPENING: Match @Image1\nCLOSING: Calibration light\nTRANSITION: Cut"};
   await saveStage("technical", "pipeline-generate", {clipIndex: 2, videoTarget: "magi-2"});
   assert.match(seen.at(-1)!.input, /accepted-ending\.png/);

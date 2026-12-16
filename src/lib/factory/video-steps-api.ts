@@ -168,7 +168,7 @@ export async function handleVideo(request: Request, path: string[], a: Principal
         approvedLearnings: plan.blender?.history.flatMap(h => h.returns.filter(r =>
           r.manifest.returnedRevision === h.approvedRevision && r.manifest.learnings).map(r => r.manifest.learnings)).slice(-8),
       };
-      changeBlender(plan, action, data, context, pipelineIsCurrent({customer, commission, generation, dossier}, plan, images, style), images.map(image => image.id));
+      changeBlender(plan, action, data, context, pipelineIsCurrent({customer, commission, generation, dossier}, plan, images, style), images.map(image => image.id), actor);
       return plan;
     }));
   }

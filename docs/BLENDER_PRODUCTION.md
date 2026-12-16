@@ -9,12 +9,14 @@ The panel shows five steps and one instruction for the one you are on. Problems 
 | 1. Prompt | Port67.ai: Enable Blender, pick clip and mode, Generate, Copy | The Claude prompt |
 | 2. Build in Claude | Paste into Claude with Blender connected. Review. Ask for changes. Type `FINALISE BLENDER HANDOFF` | One zip, path given by Claude |
 | 3. Import zip | Port67.ai: Import return package, choose the zip | Manifest checked, files uploaded, any problems listed |
-| 4. Approve | Check the changes, upload anything missing, tick continuity, Approve | Approved Blender return |
+| 4. Approve | Check the changes, upload any missing file, link each unresolved dependency to a Project Asset (or mark it not used), tick continuity, Approve | Approved Blender return |
 | 5. Use | Generate the technical prompt, download the ZIP, upload to Higgsfield | Stills and written camera moves reach Higgsfield |
 
 To pause in step 2, type `SAVE BLENDER CHECKPOINT`, paste the notes into Port67.ai and press Record checkpoint. To resume, reopen the project in Blender, tell Claude, then press Resume external work.
 
 The .blend, build script and MP4 stay as your record. Attach the MP4 in Higgsfield yourself if the engine takes video.
+
+Approve greyed out? Look under Production reconciliation. Each line Claude could not check appears under Dependencies to resolve. Choose the matching image from Project Assets (it is preselected when the IDs match) and press Link asset, or choose Not used in this scene. No file is uploaded again. Approve unlocks when every file is present and every dependency is linked or marked not used.
 
 Import failed? Scroll to the top. The red banner names the field. Usual cause: `sourceRevision` or `handoffId` copied wrongly. Ask Claude to rewrite the manifest, copying section B exactly.
 
@@ -27,6 +29,12 @@ Import failed? Scroll to the top. The red banner names the field. Usual cause: `
 5. Compare the original beat, field changes and opening, closing and adjoining shot notes. Confirm continuity and approve the return. When upstream work has changed, compare the stale export with the current creative stages and generate a new handoff. The older evidence remains in history.
 6. Generate the model-specific technical prompt and use the existing ZIP output with its numbered references. After accepting the technical prompt and generating externally, use **Review generated clip continuity** to approve an actual ending frame with its camera, subject, lighting, object and environment state. For a dependent clip, select the requirement for that approved ending frame. The next ZIP attaches it as a generic image reference.
 7. Use **Browse reusable Blender assets** to include approved rigs, layouts and linked appearance references in another export. To allow reuse in other projects under the same customer, enable reuse on the source handoff. Download assets from the browser before handing them to Claude.
+
+## Reference pre-flight and dependencies
+
+Template 1.2.0 asks Claude to run a reference pre-flight before any Blender work. Claude lists the Project Assets from the exported context and asks the producer, in one message, to give each exactly one role: Model from it, Style only, or Not used in this scene. For the first two, Claude asks for the image files, and the producer uses Image library, Include in ZIP, Download selected ZIP. If the producer proceeds without a file, Claude builds with a proxy and reports that asset as a dependency with status "missing". Claude reports one dependency per asset, using the asset's own ID, with the chosen role in the detail.
+
+In Port67.ai, each missing dependency is resolved by choosing an existing Project Asset or Not used in this scene. The action is `blender-resolve`. The server accepts only an image ID from the same project's library, only for a dependency the latest return lists as missing, and only while the handoff is received. It stamps the producer and time. The choice is stored beside the manifest as `resolutions` on the return, never inside it, and carries forward to a corrected return that still lists the same dependency as missing. It records the producer's attestation; the server does not compare image content. Handoffs exported under earlier templates keep their template version.
 
 ## Template and timing
 
@@ -49,7 +57,7 @@ The complete worked JSON structure is embedded in each prompt. The API validates
 | revisedPrompt, changeLog, resume, limitations, learnings | Approved-return candidate text, production changes, reproduction steps, unresolved issues and project-local lessons |
 | outputs | Flat filenames, unique stable asset IDs and role. Required roles depend on mode and selected passes. |
 | assets | Optional semantic registry entries with a stable item ID, kind, purpose, containing output ID and optional approved project appearance-image ID. |
-| dependencies | Asset ID, detail, and available or missing status |
+| dependencies | Asset ID, detail, and available or missing status. A missing dependency blocks approval until the producer links it to a Project Asset or marks it not used. |
 | continuity | Status review or matched, opening, closing, and next-shot impact |
 
 Files are capped at 40 MiB for blend and blockout, 8 MiB for images and 1 MiB for Python. The manifest is bounded by the existing JSON API. Filenames are restricted to flat ASCII names. PNG, JPEG, WebP and MP4 have validated type and header dimensions. MP4 container duration must agree within one frame. Blender and Python files are served as attachments. The server does not decode video frames or execute external files. Blender version, exact render FPS and dependency availability are producer attestations.

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { BLENDER_TEMPLATE, SHOT_FIELDS, claudeBlenderPrompt, type BlenderSource, type ShotSpec } from "./blender-prompt";
-import { blenderSettings, missingPackage, readManifest, type BlenderProduction } from "./blender-handoff";
+import { blenderSettings, missingPackage, readManifest, type BlenderProduction, type DependencyResolution } from "./blender-handoff";
 import type { VideoPlan } from "./model";
 import { parseClips, pipelineClipLength } from "./video-segments";
 
@@ -65,7 +65,7 @@ export function approvedBlender(plan: VideoPlan, clip: number) {
   return approved;
 }
 
-export function changeBlender(plan: VideoPlan, action: string, d: Record<string, unknown>, context: unknown, current: boolean, appearanceAssetIds: string[] = []) {
+export function changeBlender(plan: VideoPlan, action: string, d: Record<string, unknown>, context: unknown, current: boolean, appearanceAssetIds: string[] = [], actor = "") {
   const b: BlenderProduction = plan.blender ??= {enabled: false, active: {}, history: []};
   if (action === "blender-toggle") {
     if (typeof d.enabled !== "boolean") throw Error("Choose whether to use Blender");
@@ -151,8 +151,26 @@ export function changeBlender(plan: VideoPlan, action: string, d: Record<string,
       // Only carry files explicitly identified as the same asset in a corrected manifest.
       return file && previous?.manifest.outputs.some(old => old.assetId === o.assetId && old.filename === o.filename && old.role === o.role) ? [[o.assetId, file]] : [];
     }));
-    h.returns.push({manifest, files});
+    // A producer's link to a Project Asset carries forward while a corrected return still lists the same dependency as missing.
+    const resolutions = Object.fromEntries(manifest.dependencies.flatMap(dependency => {
+      const earlier = dependency.status === "missing" ? previous?.resolutions?.[dependency.assetId] : undefined;
+      return earlier ? [[dependency.assetId, earlier]] : [];
+    }));
+    h.returns.push({manifest, files, ...(Object.keys(resolutions).length ? {resolutions} : {})});
     h.status = "received";
+  } else if (action === "blender-resolve" && h.status === "received") {
+    // appearanceAssetIds is the server's own list of this project's Project Assets, so a client cannot link an image from elsewhere.
+    const returned = h.returns.at(-1);
+    if (!returned || d.revision !== returned.manifest.returnedRevision) throw Error("Resolve dependencies on the latest return");
+    const dependency = typeof d.dependencyId === "string" ?
+      returned.manifest.dependencies.find(item => item.assetId === d.dependencyId && item.status === "missing") : undefined;
+    if (!dependency) throw Error("Choose a dependency that the return lists as missing");
+    const stamp = {resolvedAt: new Date().toISOString(), resolvedBy: actor};
+    let resolution: DependencyResolution;
+    if (d.notUsed === true && d.imageId === undefined) resolution = {kind: "not-used", ...stamp};
+    else if (typeof d.imageId === "string" && d.notUsed === undefined && appearanceAssetIds.includes(d.imageId)) resolution = {kind: "asset", imageId: d.imageId, ...stamp};
+    else throw Error("Choose an image from this project’s Project Assets, or mark the dependency as not used");
+    (returned.resolutions ??= {})[dependency.assetId] = resolution;
   } else if (action === "blender-approve" && h.status === "received") {
     const returned = h.returns.at(-1);
     if (!fresh) throw Error("Upstream creative work changed. Review these changes against the current plan and generate a new handoff.");

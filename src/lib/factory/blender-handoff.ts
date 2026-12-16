@@ -21,7 +21,12 @@ export type Manifest = {
   dependencies: {assetId: string; detail: string; status: "available" | "missing"}[];
   continuity: Continuity; limitations: string; learnings: string; resume: string;
 };
-export type BlenderReturn = {manifest: Manifest; files: Record<string, {id: string; bytes: number}>};
+// A producer's answer to a dependency Claude reported as missing: link it to an image already in the project's
+// Project Assets, or state that this scene does not use it. Stored beside the manifest, never inside it, and
+// the identity of the producer is derived on the server.
+export type DependencyResolution = {kind: "asset"; imageId: string; resolvedAt: string; resolvedBy: string} |
+  {kind: "not-used"; resolvedAt: string; resolvedBy: string};
+export type BlenderReturn = {manifest: Manifest; files: Record<string, {id: string; bytes: number}>; resolutions?: Record<string, DependencyResolution>};
 export type BlenderHandoff = {
   id: string; clip: number; source: BlenderSource; settings: BlenderSettings; original: ShotSpec; prompt: string;
   templateVersion: string; createdAt: string;
@@ -149,12 +154,20 @@ export function readManifest(input: unknown, h: BlenderHandoff): Manifest {
     resume: str(d.resume, 2000, "resume instructions")};
 }
 
-export function missingPackage(h: BlenderHandoff, returned: BlenderReturn) {
+// Dependencies Claude marked "missing" that the producer has not yet linked to a Project Asset or marked not used.
+export function unresolvedDependencies(returned: BlenderReturn) {
+  return returned.manifest.dependencies.filter(d => d.status === "missing" && !returned.resolutions?.[d.assetId]);
+}
+
+export function missingFiles(h: BlenderHandoff, returned: BlenderReturn) {
   return [
     ...requiredOutputs(h.settings).filter(role => !returned.manifest.outputs.some(o => o.role === role)).map(role => `Missing output role: ${role}`),
     ...returned.manifest.outputs.filter(o => !Object.hasOwn(returned.files, o.assetId)).map(o => `Upload ${o.filename}`),
-    ...returned.manifest.dependencies.filter(d => d.status === "missing").map(d => `Resolve dependency ${d.assetId}`),
   ];
+}
+
+export function missingPackage(h: BlenderHandoff, returned: BlenderReturn) {
+  return [...missingFiles(h, returned), ...unresolvedDependencies(returned).map(d => `Resolve dependency ${d.assetId}`)];
 }
 
 export function shotChanges(original: ShotSpec, updated: ShotSpec) {
